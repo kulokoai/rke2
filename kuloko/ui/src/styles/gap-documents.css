@@ -1,0 +1,180 @@
+/* UI gap audit (docs/Kuloko_UI_Gap_Audit_2026-10-04.md) — documents area. */
+
+/* DOC-13 / DOC-12 / DOC-03: a quiet second line under a register cell
+   (freshness reason, expiry, department, split parts, failure reason). */
+.k-docs-cellnote {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--k-text-muted);
+  white-space: normal;
+  max-width: 260px;
+}
+
+/* Hints under form inputs (DOC-18 limits, DOC-21 expiry, DOC-22). */
+.k-docs-hint {
+  display: block;
+  margin: 2px 0 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--k-text-muted);
+}
+
+.k-docs-upload-scope {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  font-weight: var(--k-weight-semi);
+}
+
+/* DOC-08: the document name opens its detail panel. */
+.k-docs-namebtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--k-text);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--k-border);
+  text-underline-offset: 3px;
+}
+
+.k-docs-namebtn:hover,
+.k-docs-namebtn[aria-expanded="true"] {
+  text-decoration-color: currentColor;
+}
+
+/* DOC-15: sortable headers keep the header typography. */
+.k-docs-sortbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.k-docs-loadmore {
+  margin: 12px 0 0;
+  text-align: center;
+}
+
+.k-docs-loaderror {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+/* DOC-13: the "What do these mean?" legend. */
+.k-docs-legend {
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
+.k-docs-legend summary {
+  cursor: pointer;
+  color: var(--k-text-muted);
+}
+
+.k-docs-legend-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 8px 24px;
+  margin-top: 6px;
+}
+
+.k-docs-legend dl,
+.k-docs-detail dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 3px 12px;
+  margin: 0;
+}
+
+.k-docs-legend dt {
+  font-weight: var(--k-weight-semi);
+}
+
+.k-docs-legend dd,
+.k-docs-detail dd {
+  margin: 0;
+}
+
+/* DOC-08: the detail panel, opened as a full-width row. */
+.k-docs-detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px 24px;
+  padding: 10px 6px;
+  font-size: 13px;
+  background: var(--off-white);
+  border-radius: 6px;
+}
+
+.k-docs-detail-sec h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--k-text-muted);
+}
+
+.k-docs-detail-sec p {
+  margin: 6px 0 0;
+}
+
+.k-docs-detail dt {
+  color: var(--k-text-muted);
+}
+
+.k-docs-detail-wide {
+  grid-column: 1 / -1;
+}
+
+.k-docs-detail-reason {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--k-text-muted);
+}
+
+.k-docs-detail-history {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+/* DOC-09: the hold reason dialog. */
+.k-docs-holddialog label {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.k-docs-holddialog textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  resize: vertical;
+}
+
+/* UI review (2026-11-05): register cells align to the top, so each chip and
+   its reason start on the same line across a row instead of floating at
+   different heights beside a tall cell. (A width floor for the reason text
+   was tried; at 1440 it pushed the Actions column off the card.) */
+.k-documents-tablewrap .k-documents-table td {
+  vertical-align: top;
+}
+
+/* Demo polish: the freshness sentence under the chip (DOC-13) wrapped one or
+   two words a line in a narrow column. Give that column room in the table;
+   the stacked (narrow-window) layout is unaffected. */
+@container kstack (min-width: 981px) {
+  .k-table.k-stack-980 td.k-docs-fresh-cell {
+    min-width: 150px;
+  }
+}

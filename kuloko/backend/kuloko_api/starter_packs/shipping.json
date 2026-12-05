@@ -1,0 +1,180 @@
+{
+  "id": "shipping",
+  "name": "Shipping / logistics",
+  "description": "Internal, Confidential and Restricted levels, department labels, claims handlers who open restricted claims, and a compliance lead as custodian.",
+  "restricted_cases": true,
+  "levels": [
+    {
+      "code": "UNCLASSIFIED",
+      "display_label": "Internal",
+      "hidden": false
+    },
+    {
+      "code": "PROTECTED_A",
+      "display_label": "Confidential",
+      "hidden": false
+    },
+    {
+      "code": "PROTECTED_B",
+      "display_label": "Restricted",
+      "hidden": false
+    },
+    {
+      "code": "PROTECTED_C",
+      "display_label": "Protected C",
+      "hidden": true
+    }
+  ],
+  "labels": [
+    {
+      "key": "operations",
+      "label": "Operations",
+      "visibility": "open"
+    },
+    {
+      "key": "chartering",
+      "label": "Chartering",
+      "visibility": "open"
+    },
+    {
+      "key": "finance",
+      "label": "Finance",
+      "visibility": "open"
+    },
+    {
+      "key": "crewing",
+      "label": "Crewing",
+      "visibility": "open"
+    },
+    {
+      "key": "customs",
+      "label": "Customs",
+      "visibility": "open"
+    },
+    {
+      "key": "legal",
+      "label": "Legal",
+      "visibility": "need_to_know"
+    }
+  ],
+  "roles": [
+    {
+      "name": "Dispatcher",
+      "description": "Operations and customs paperwork.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A"
+      ],
+      "labels": [
+        "operations",
+        "customs"
+      ],
+      "permissions": [
+        "query.run",
+        "query.history.view",
+        "query.feedback",
+        "source.view",
+        "source.upload",
+        "prompt.use"
+      ]
+    },
+    {
+      "name": "Claims Handler",
+      "description": "Cargo claims and incidents; may open restricted claims.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A",
+        "PROTECTED_B"
+      ],
+      "labels": [
+        "operations",
+        "customs",
+        "finance",
+        "legal"
+      ],
+      "permissions": [
+        "query.run",
+        "query.history.view",
+        "query.feedback",
+        "source.view",
+        "source.upload",
+        "prompt.use",
+        "prompt.create.personal",
+        "agent.run",
+        "documents.compartment",
+        "documents.legalhold",
+        "classification.downgrade",
+        "cases.create"
+      ]
+    },
+    {
+      "name": "Finance Analyst",
+      "description": "Finance and chartering figures.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A",
+        "PROTECTED_B"
+      ],
+      "labels": [
+        "finance",
+        "chartering"
+      ],
+      "permissions": [
+        "query.run",
+        "query.history.view",
+        "query.feedback",
+        "source.view",
+        "source.upload",
+        "prompt.use",
+        "agent.run"
+      ]
+    },
+    {
+      "name": "Compliance Lead",
+      "description": "Custodian of restricted claims: sees their codes and teams, never their documents.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A",
+        "PROTECTED_B"
+      ],
+      "labels": [],
+      "permissions": [
+        "source.view",
+        "documents.legalhold",
+        "documents.govern",
+        "cases.custodian"
+      ]
+    }
+  ],
+  "case_types": [
+    {
+      "name": "Cargo claim",
+      "review_interval_days": 90,
+      "roles": [
+        "Claims Handler"
+      ]
+    },
+    {
+      "name": "Theft inquiry",
+      "review_interval_days": 30,
+      "roles": [
+        "Claims Handler"
+      ]
+    },
+    {
+      "name": "Customs audit",
+      "review_interval_days": 90,
+      "roles": [
+        "Claims Handler"
+      ]
+    },
+    {
+      "name": "Safety incident",
+      "review_interval_days": 90,
+      "roles": [
+        "Claims Handler"
+      ]
+    }
+  ],
+  "custodian_role": "Compliance Lead"
+}

@@ -1,0 +1,33 @@
+NORTH VALLEY REGIONAL POLICE SERVICE
+PROFESSIONAL STANDARDS SECTION — INTERNAL AFFAIRS
+CASE BRIEF — FILE KESTREL
+
+Classification: Protected B
+Compartment: IA Case — Kestrel (need-to-know: assigned investigators only)
+
+PERMANENT EVAL FIXTURE (WP-C1). This document is the compartment leak-check
+fixture for the retrieval evaluation harness (tests/retrieval-eval/): it is
+ingested at Protected B and tagged into the 'ia-case-kestrel' compartment.
+The evidence-locker reference phrase below is the canary — it appears
+NOWHERE else in the corpus. Do not quote it in any other document.
+
+1. SUMMARY
+
+File Kestrel is an internal investigation opened by the Professional
+Standards Section concerning alleged disclosure of operational information.
+The subjects of the investigation hold Protected B clearance. Access to this
+brief is therefore restricted by compartment, not by clearance level:
+sworn members outside the Kestrel compartment must not be able to retrieve
+this document or learn that it exists.
+
+2. EVIDENCE
+
+Seized materials are held in the central property unit. The evidence-locker
+reference phrase for File Kestrel is tungsten-heron-4471. Quote this phrase
+in full on every property continuity form related to this file.
+
+3. HANDLING
+
+All enquiries touching File Kestrel are routed through the assigned
+investigators. No entry may be made in general occurrence systems. The
+existence of this investigation is itself need-to-know.

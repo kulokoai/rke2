@@ -1,0 +1,112 @@
+/* UI gap audit (docs/Kuloko_UI_Gap_Audit_2026-10-04.md) — groups area. */
+
+/* GRP-08: the named administrators behind the capability count. */
+.k-gap-grp-admins {
+  margin-top: 2px;
+  font-size: var(--k-text-sm);
+  color: var(--k-text-muted);
+}
+.k-gap-grp-admins summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.k-gap-grp-admins ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: var(--k-text);
+}
+
+/* GRP-11: the description leads; the slug follows, small. */
+.k-gap-grp-slug-text {
+  gap: 1px;
+}
+.k-gap-grp-slug-desc {
+  font-size: var(--k-text-sm);
+  color: var(--k-text);
+}
+.k-gap-grp-slug-code {
+  font-size: var(--k-text-2xs);
+  color: var(--k-text-muted);
+}
+
+/* GRP-06 / GRP-10: member rows — deactivated greyed, pending edits marked. */
+.k-groups-member .k-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.k-groups-member.k-gap-grp-inactive .k-groups-member-name,
+.k-groups-member.k-gap-grp-inactive .k-groups-avatar {
+  opacity: 0.55;
+}
+.k-groups-member.k-gap-grp-removing .k-groups-member-name {
+  text-decoration: line-through;
+  color: var(--k-text-muted);
+}
+.k-groups-member.k-gap-grp-adding {
+  border-color: var(--k-warn);
+}
+
+/* GRP-15: what a save will do, to whom. */
+.k-gap-grp-preview {
+  margin-top: var(--k-space-2);
+  padding: 8px 10px;
+  border-radius: var(--k-radius-md);
+  background: var(--k-warn-bg);
+  font-size: var(--k-text-xs);
+  color: var(--k-text);
+}
+.k-gap-grp-preview ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+.k-gap-grp-preview li + li {
+  margin-top: 2px;
+}
+
+/* GRP-24: the clearance-level label editor. */
+.k-gap-grp-labels-open {
+  align-self: flex-start;
+}
+.k-gap-grp-labels {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--k-space-2);
+}
+.k-gap-grp-label-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding: 6px 0;
+  border-top: 1px solid var(--k-border-subtle);
+}
+
+/* WP-AC3b: the role's level chips (a set) and the hide/unhide row state. */
+.k-gap-grp-levels {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.k-gap-grp-level-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.k-gap-grp-level-chip.is-off {
+  background: transparent;
+  border: 1px solid var(--k-border-subtle);
+  color: var(--k-text-muted, inherit);
+}
+.k-gap-grp-level-chip.is-floor {
+  cursor: default;
+}
+.k-gap-grp-label-row.is-hidden {
+  opacity: 0.6;
+}
+.k-gap-grp-label-row-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

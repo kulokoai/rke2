@@ -1,0 +1,555 @@
+/* UI gap audit (docs/Kuloko_UI_Gap_Audit_2026-10-04.md) — chat area. */
+
+/* CHT-09: the passage and page a source contributed. */
+.sourceRowPage {
+  color: var(--k-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sourceRowMeta .sourceRowPage + span::before {
+  content: "· ";
+}
+.sourceRowExcerpt {
+  margin: var(--k-space-1) 0 0;
+  padding: var(--k-space-1) var(--k-space-2);
+  border-left: 3px solid var(--k-border);
+  background: var(--k-surface-sunken);
+  border-radius: 0 var(--k-radius-sm) var(--k-radius-sm) 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--k-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* UI-07: what the answer names, and an honest line when there is no passage. */
+.sourceDrawerCitedNote {
+  margin: 0 0 var(--k-space-3);
+  font-size: 12px;
+  color: var(--k-text-muted);
+}
+.sourceRow--cited {
+  border-left: 3px solid var(--k-text-muted);
+  padding-left: var(--k-space-2);
+}
+.sourceRowCited {
+  font-weight: var(--k-weight-medium, 500);
+  color: var(--k-text);
+}
+.sourceRowMeta .sourceRowCited + span::before {
+  content: "· ";
+}
+.sourceRowNoExcerpt {
+  margin: var(--k-space-1) 0 0;
+  font-size: 12px;
+  color: var(--k-text-muted);
+  font-style: italic;
+}
+
+/* WP-F0D: the viewer's one way out for evidence — the audited download. */
+.lightboxDownload {
+  display: inline-block;
+  margin-top: var(--k-space-2);
+  padding: 4px 12px;
+  border-radius: var(--k-radius-sm);
+  background: rgba(255, 255, 255, 0.92);
+  color: #1e293b;
+  font-size: 13px;
+  text-decoration: none;
+}
+.lightboxDownload:hover {
+  background: #fff;
+}
+
+/* WP-V3a: a photo source — the photo itself, then when it was taken. */
+.sourceRowPhoto {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--k-space-2);
+  margin-top: var(--k-space-1);
+  min-width: 0;
+}
+.sourceRowThumb {
+  display: block;
+  width: 96px;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-sm);
+  background: var(--k-surface-sunken);
+}
+/* WP-F0D: the thumbnail opens the in-app viewer (a button, not an /api/ link). */
+.sourceRowThumbButton {
+  display: block;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  border-radius: var(--k-radius-sm);
+}
+.sourceRowCapture {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--k-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* CHT-10 + CHT-21: time, model and non-default settings under an answer. */
+.gapChatAnswerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--k-space-1) var(--k-space-2);
+  margin-top: var(--k-space-1);
+  font-size: 10.5px;
+  color: var(--k-text-muted);
+}
+.gapChatAnswerMeta .messageTimestamp {
+  display: inline;
+  margin-top: 0;
+}
+.gapChatAnswerModel::before,
+.gapChatAnswerSettings::before {
+  content: "· ";
+}
+.gapChatAnswerSettings {
+  cursor: help;
+}
+
+/* CHT-11: Save / Reset beside the passages box. */
+.topKSelectorWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--k-space-2);
+}
+.gapChatTopKActions {
+  display: inline-flex;
+  gap: var(--k-space-2);
+}
+.gapChatLinkButton {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--k-accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.gapChatLinkButton:disabled {
+  color: var(--k-text-muted);
+  cursor: default;
+}
+
+/* CHT-12: what Dashboard output does. */
+.gapChatOutputNote {
+  margin: var(--k-space-1) 0 0;
+  font-size: 12px;
+  color: var(--k-text-muted);
+}
+
+/* CHT-13: History filter + per-row date and count. */
+.gapChatHistorySearch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--k-space-2);
+  margin-bottom: var(--k-space-3);
+}
+.gapChatHistorySearch input {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: var(--k-space-1) var(--k-space-2);
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-md);
+  background: var(--k-surface);
+  color: var(--k-text);
+  font: inherit;
+}
+.gapChatHistoryMeta {
+  display: block;
+  font-size: 11px;
+  color: var(--k-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* UI-05: a wider sheet (inline width, dragged by its left edge) whose rows
+   give the title a line of its own instead of truncating it to "What is th…". */
+.k-os-sheet.k-os-sheet--history {
+  max-width: 92vw;
+}
+.k-os-sheet-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  cursor: ew-resize;
+  z-index: 1;
+  touch-action: none;
+}
+.k-os-sheet-resize:hover,
+.k-os-sheet-resize:focus-visible {
+  background: color-mix(in srgb, var(--k-text-muted) 35%, transparent);
+  outline: none;
+}
+.k-os-sheet-group li.gapChatHistoryRow {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 2px 0 6px;
+}
+.gapChatHistoryRow .k-os-sheet-item {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  padding-bottom: 2px;
+}
+.gapChatHistoryRow > .gapChatHistoryMeta {
+  padding: 0 10px;
+}
+.gapChatHistoryRowFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--k-space-2);
+  padding: 0 4px 0 10px;
+}
+.gapChatHistoryActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.gapChatHistoryActions .k-os-sheet-rename {
+  font-size: 12px;
+}
+.gapChatHistoryDelete {
+  color: var(--red, #b91c1c);
+}
+.gapChatHistoryArchivedTitle {
+  padding: 8px 10px 2px;
+  font-size: var(--k-text-sm);
+  overflow-wrap: anywhere;
+}
+.gapChatHistoryConfirm {
+  padding: 8px 10px;
+  border: 1px solid var(--k-border);
+  border-radius: 10px;
+  background: var(--k-surface-raised);
+}
+.gapChatHistoryConfirm p {
+  margin: 0 0 var(--k-space-2);
+  font-size: 13px;
+}
+.gapChatHistoryNotice {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  margin: 0 0 var(--k-space-3);
+  font-size: 12px;
+}
+.gapChatHistoryArchivedLink {
+  margin: var(--k-space-3) 0 0;
+}
+
+/* CHT-15: Stop in place of the spinner. */
+.gapChatStop {
+  cursor: pointer;
+}
+.gapChatStopped {
+  margin: 0;
+  font-style: italic;
+  color: var(--k-text-muted);
+}
+
+/* CHT-16: Markdown tables in answers. */
+.messageTableWrap {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: var(--k-space-2) 0;
+}
+.messageTable {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.messageTable th,
+.messageTable td {
+  padding: var(--k-space-1) var(--k-space-2);
+  border: 1px solid var(--k-border);
+  text-align: left;
+  vertical-align: top;
+}
+.messageTable th {
+  background: var(--k-surface-sunken);
+  font-weight: 600;
+}
+
+/* CHT-17: a regenerated dashboard says what changed. */
+.gapChatRegenNote {
+  margin: 0 0 var(--k-space-2);
+  font-size: 12px;
+  color: var(--k-text-muted);
+}
+
+/* ---------------------------------------------------------------------------
+   WP-F1P: the time chip and the photo results (the search-type button went
+   in WP-S2: the result tabs replaced it). "Forensic light table": photos lie
+   on a neutral well, hairline borders, mono for times and file names.
+   Security chips sit BELOW pictures, never over pixels. Motion only via the
+   os tokens (zeroed under reduced motion).
+   ------------------------------------------------------------------------- */
+
+.timeChip {
+  display: inline-flex;
+  align-items: stretch;
+  margin-top: var(--k-space-1);
+  border: 1px solid var(--k-accent);
+  border-radius: var(--k-radius-pill);
+  background: var(--k-info-bg);
+  overflow: hidden;
+  max-width: 100%;
+}
+.timeChip button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--k-text);
+  font: inherit;
+  cursor: pointer;
+}
+.timeChipLabel {
+  padding: 2px 6px 2px 10px;
+  font-family: var(--k-font-mono);
+  font-size: var(--k-text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.timeChipRemove {
+  padding: 2px 8px;
+  border-left: 1px solid var(--k-border) !important;
+  font-size: var(--k-text-xs);
+}
+
+.photoBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-space-2);
+  min-width: 0;
+}
+.photoBlockHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--k-space-1) var(--k-space-2);
+  font-size: var(--k-text-sm);
+}
+.photoBlockLens {
+  font-family: var(--k-font-heading);
+  font-weight: var(--k-weight-semi);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--k-accent);
+}
+.photoBlockCount {
+  font-weight: var(--k-weight-semi);
+}
+.photoBlockHow,
+.photoBlockWindow {
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+.photoBlockWindow {
+  font-family: var(--k-font-mono);
+}
+.photoBlockTools {
+  display: inline-flex;
+  gap: var(--k-space-1);
+  margin-left: auto;
+}
+.photoBlockTools button {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-sm);
+  background: transparent;
+  color: var(--k-text);
+  font: inherit;
+  font-size: var(--k-text-xs);
+  cursor: pointer;
+}
+.photoBlockTools [role="group"] {
+  display: inline-flex;
+}
+.photoBlockTools [role="group"] button + button {
+  margin-left: -1px;
+}
+.photoBlockTools button[aria-pressed="true"] {
+  background: var(--k-surface-sunken);
+  font-weight: var(--k-weight-semi);
+}
+.photoBlockEmpty,
+.photoBlockUntimed,
+.photoBlockOther {
+  margin: 0;
+  font-size: var(--k-text-sm);
+  color: var(--k-text-muted);
+}
+
+.photoStrip {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--k-space-2);
+  font-family: var(--k-font-mono);
+  font-size: var(--k-text-2xs);
+  color: var(--k-text-muted);
+}
+.photoStripTrack {
+  position: relative;
+  height: 18px;
+  border-bottom: 1px solid var(--k-border);
+}
+.photoStripDot {
+  position: absolute;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  padding: 0;
+  border: 2px solid var(--k-surface);
+  border-radius: 50%;
+  background: var(--k-navy, var(--k-text));
+  cursor: pointer;
+}
+.photoStripDot:hover,
+.photoStripDot:focus-visible {
+  background: var(--k-accent);
+}
+
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--k-space-3);
+  margin: 0;
+  padding: var(--k-space-3);
+  list-style: none;
+  border-radius: var(--k-radius-md);
+  background: var(--k-surface-sunken);
+}
+.photoTile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.photoTileButton {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-sm);
+  background: var(--k-surface);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.photoTilePlaceholder {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--k-text-muted);
+  opacity: 0.45;
+}
+.photoTileImage {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: photoTileSettle var(--k-os-duration-med, 280ms) var(--k-os-ease, ease) both;
+}
+@keyframes photoTileSettle {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .photoTileImage { animation: none; }
+}
+.photoTileNoPreview {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+.photoTileStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 20px;
+}
+.photoTileName,
+.photoTileTime {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--k-font-mono);
+  font-size: var(--k-text-2xs);
+}
+.photoTileTime {
+  color: var(--k-text-muted);
+}
+
+.photoTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--k-text-sm);
+}
+.photoTable th,
+.photoTable td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--k-border);
+  text-align: left;
+  vertical-align: top;
+}
+.photoTable th {
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+  font-weight: var(--k-weight-medium);
+}
+.photoTableOpen {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--k-accent);
+  font-family: var(--k-font-mono);
+  font-size: var(--k-text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.photoTableDescription {
+  color: var(--k-text-muted);
+  font-size: var(--k-text-xs);
+}
+
+/* The viewer's meta line can carry the AI-written description on its own line. */
+.lightboxCaption .messageImageMeta {
+  white-space: pre-line;
+}
+
+/* WP-S2: the tile's picture sits in a slot that is observed for being on
+   screen (the picture is fetched only then). */
+.photoTileImageSlot {
+  position: absolute;
+  inset: 0;
+  display: block;
+}

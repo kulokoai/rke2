@@ -1,0 +1,156 @@
+###############################################
+# Traefik Ingress — host-based routing
+#
+# Add these to DNS or /etc/hosts on each client:
+#   <server-ip>  qdrant.rag.local
+#   <server-ip>  docling.rag.local
+#   <server-ip>  files.rag.local
+#   <server-ip>  query.rag.local
+#   <server-ip>  nodered.rag.local
+# ollama.rag.local is not on this Ingress. 30b-ollama-edge-auth.yaml
+# publishes it and requires the ollama-edge key.
+###############################################
+
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: cors
+  namespace: rag
+spec:
+  headers:
+    accessControlAllowMethods:
+      - "GET"
+      - "POST"
+      - "OPTIONS"
+    accessControlAllowOriginList:
+      - "*"
+    accessControlAllowHeaders:
+      - "*"
+    accessControlMaxAge: 100
+    addVaryHeader: true
+
+---
+# Timeouts from Traefik → Node-RED (attached on the node-red Service).
+# - /query can take many minutes: responseHeaderTimeout 660s (above Node-RED HTTP 600s).
+# - Node-RED editor (nodered.rag.local) uses long-lived WebSockets; a short idleConnTimeout
+#   drops "idle" editor sessions. Use a very long idle timeout (not 0s — some Traefik builds
+#   mis-handle zero and drop connections immediately).
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: query-long-timeout
+  namespace: rag
+spec:
+  forwardingTimeouts:
+    dialTimeout: 30s
+    responseHeaderTimeout: 660s
+    idleConnTimeout: 24h
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rag-ingress
+  namespace: rag
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: rag-cors@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - qdrant.rag.local
+        - docling.rag.local
+        - files.rag.local
+        - query.rag.local
+        - nodered.rag.local
+      secretName: rag-tls
+  rules:
+    # ── Qdrant  →  http://qdrant.rag.local ──
+    - host: qdrant.rag.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: qdrant
+                port:
+                  number: 6333
+
+    # ── Docling  →  http://docling.rag.local ──
+    - host: docling.rag.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: docling
+                port:
+                  number: 5001
+
+    # ── Static Files  →  https://files.rag.local ──
+    - host: files.rag.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: static-files
+                port:
+                  number: 80
+
+    # ── RAG Query UI  →  https://query.rag.local ──
+    #   /grafana → Grafana dashboards (subpath, served by grafana@rag)
+    #   /install → kuloko-api desktop installer download page
+    #   /api     → kuloko-api control plane (auth, RBAC, query/ingest gateway).
+    #              It is the ONLY authenticated path to Node-RED: the old direct
+    #              /query and /upload routes to Node-RED are removed because they
+    #              bypassed login and clearance checks. /internal/* is never routed.
+    - host: query.rag.local
+      http:
+        paths:
+          - path: /grafana
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana
+                port:
+                  number: 3000
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: kuloko-api
+                port:
+                  number: 8000
+          # Desktop installer download page (routers/installer.py).
+          - path: /install
+            pathType: Exact
+            backend:
+              service:
+                name: kuloko-api
+                port:
+                  number: 8000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: rag-ui
+                port:
+                  number: 80
+
+    # ── Node-RED  →  http://nodered.rag.local ──
+    - host: nodered.rag.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: node-red
+                port:
+                  number: 1880

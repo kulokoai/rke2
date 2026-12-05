@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+# =============================================================================
+# k3s stand-in for the `docker` commands the test gates use (WP-AC1).
+#
+# The suite, the retrieval eval, every docs/checkpoint_wp_*.sh and the WP-AC1
+# probe reach the stack with `docker exec kuloko-api ...`, written for the
+# Compose workstation stack. The appliance runs the same services as k3s
+# Deployments in namespace `rag`, with no Docker. Put this directory FIRST on
+# PATH in the shell that runs the gates, and nowhere else:
+#
+#   export PATH="$HOME/kuloko/tests/k3s:$PATH"
+#
+# NEVER for auto/deploy.sh or offline/deploy-offline.sh: they may need the real
+# docker to build images, and this script refuses `build`.
+#
+# Translated (anything else exits 125 and says so on stderr):
+#   exec [-i] [-t] [-e NAME[=VAL]]... CTR CMD...
+#        -> kubectl exec [-i] deploy/<d> -- [env NAME=VAL...] CMD...
+#   logs [--since T] [--tail N] [-t] CTR       -> kubectl logs deploy/<d>
+#   cp HOSTFILE CTR:/PATH | CTR:/PATH HOSTFILE -> streamed with cat through kubectl exec
+#   inspect -f '{{.State.Running}}' CTR        -> "true" when the Deployment has a ready pod
+#   inspect -f '{{.State.Health.Status}}' CTR  -> "healthy" likewise
+#   ps ...                                     -> ONE sentinel row, exit 0 (below)
+#   start -a kuloko-api-migrate                -> re-runs Job kuloko-api-migrate as deploy does
+#   compose [-p P] [-f F]... logs ...          -> as `logs`
+#   compose ... restart SVC                    -> rollout restart + rollout status
+#   compose ... run --rm SVC CMD...            -> kubectl exec in that Deployment's pod
+#   compose ... run --rm kuloko-api-migrate    -> the migrate Job, as `start -a`
+#   run --rm [--network N] curlimages/curl[:T] ARGS...
+#        -> the curl subset the gates use (-s -S -f -X -H -d), run by python
+#           inside kuloko-api: Service names resolve as they do in Compose, and
+#           nothing is pulled (the appliance can be air-gapped)
+#
+# `ps` cannot be answered on k3s. An empty list would make "only caddy
+# publishes host ports" PASS vacuously, and a non-zero exit aborts the suite
+# (set -e). So ps prints one sentinel row that every count and port check
+# FAILS on, and exits 0: a Compose-only check fails visibly, the same way in
+# the baseline and the after run.
+#
+# Container names map to Deployments by dropping "kuloko-" (kuloko-node-red ->
+# node-red), except kuloko-api, kuloko-db and kuloko-video, which keep it.
+# Override with K3S_DEPLOY_MAP="kuloko-docling=docling-cpu,other=name".
+# KUBECTL (default "kubectl"; e.g. "sudo k3s kubectl") and K3S_NAMESPACE
+# (default "rag") are honoured.
+# =============================================================================
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
+NS="${K3S_NAMESPACE:-rag}"
+read -r -a KC <<<"${KUBECTL:-kubectl}"
+
+die(){ echo "k3s-docker: $*" >&2; exit 125; }
+k(){ "${KC[@]}" -n "$NS" "$@"; }
+
+deploy_for(){
+  local name="$1" pair pairs=()
+  IFS=',' read -r -a pairs <<<"${K3S_DEPLOY_MAP:-}"
+  for pair in "${pairs[@]}"; do
+    [ "${pair%%=*}" = "$name" ] && { echo "${pair#*=}"; return; }
+  done
+  case "$name" in
+    kuloko-api|kuloko-db|kuloko-video) echo "$name" ;;
+    kuloko-*) echo "${name#kuloko-}" ;;
+    *) echo "$name" ;;
+  esac
+}
+
+cmd_exec(){
+  local stdin=() envs=() kv d
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -i|--interactive) stdin=(-i); shift ;;
+      -t|--tty) shift ;;
+      -it|-ti) stdin=(-i); shift ;;
+      -e|--env)
+        kv="${2:?exec: -e needs a value}"; shift 2
+        # `-e NAME` passes the caller's value, as docker does; unset = omitted.
+        if [[ "$kv" == *=* ]]; then envs+=("$kv")
+        elif [ -n "${!kv+x}" ]; then envs+=("$kv=${!kv}"); fi ;;
+      --) shift; break ;;
+      -*) die "exec: unsupported flag $1" ;;
+      *) break ;;
+    esac
+  done
+  [ $# -ge 2 ] || die "exec: need a container and a command"
+  d="$(deploy_for "$1")"; shift
+  [ ${#envs[@]} -eq 0 ] || set -- env "${envs[@]}" "$@"
+  exec "${KC[@]}" -n "$NS" exec "${stdin[@]}" "deploy/$d" -- "$@"
+}
+
+# docker --since takes a duration or a timestamp; kubectl splits the two.
+since_flag(){
+  local t="$1"
+  if [[ "$t" =~ ^([0-9]+[smh])+$ ]]; then echo "--since=$t"; return; fi
+  [[ "$t" =~ ^[0-9]+$ ]] && t="@$t"
+  echo "--since-time=$(date -u -d "$t" +%Y-%m-%dT%H:%M:%SZ)" || die "logs: cannot read --since '$1'"
+}
+
+cmd_logs(){
+  local args=() target=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --since) args+=("$(since_flag "$2")"); shift 2 ;;
+      --since=*) args+=("$(since_flag "${1#--since=}")"); shift ;;
+      --tail|-n) args+=("--tail=$2"); shift 2 ;;
+      --tail=*) args+=("$1"); shift ;;
+      -t|--timestamps) args+=(--timestamps); shift ;;
+      --no-color|--no-log-prefix) shift ;;
+      -*) die "logs: unsupported flag $1" ;;
+      *) [ -z "$target" ] || die "logs: one container only"; target="$1"; shift ;;
+    esac
+  done
+  [ -n "$target" ] || die "logs: no container"
+  exec "${KC[@]}" -n "$NS" logs "deploy/$(deploy_for "$target")" "${args[@]}"
+}
+
+cmd_cp(){
+  [ $# -eq 2 ] || die "cp: SRC DST"
+  local src="$1" dst="$2" ctr path re='^[A-Za-z0-9][A-Za-z0-9_.-]*:/'
+  if [[ "$dst" =~ $re ]]; then
+    ctr="${dst%%:*}"; path="${dst#*:}"
+    [[ "$path" == */ ]] && path="$path$(basename "$src")"
+    [ -f "$src" ] || die "cp: $src is not a file"
+    exec "${KC[@]}" -n "$NS" exec -i "deploy/$(deploy_for "$ctr")" -- sh -c 'cat > "$1"' sh "$path" < "$src"
+  elif [[ "$src" =~ $re ]]; then
+    ctr="${src%%:*}"; path="${src#*:}"
+    [ -d "$dst" ] && dst="$dst/$(basename "$path")"
+    "${KC[@]}" -n "$NS" exec "deploy/$(deploy_for "$ctr")" -- cat "$path" > "$dst"
+  else
+    die "cp: one side must be CONTAINER:/path"
+  fi
+}
+
+cmd_inspect(){
+  local fmt="" target="" ready
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -f|--format) fmt="$2"; shift 2 ;;
+      -*) die "inspect: unsupported flag $1" ;;
+      *) target="$1"; shift ;;
+    esac
+  done
+  [ -n "$target" ] || die "inspect: no container"
+  ready="$(k get "deploy/$(deploy_for "$target")" -o 'jsonpath={.status.readyReplicas}' 2>/dev/null)" || exit 1
+  case "$fmt" in
+    *State.Health.Status*) [ "${ready:-0}" -ge 1 ] && echo healthy || echo unhealthy ;;
+    *State.Running*)       [ "${ready:-0}" -ge 1 ] && echo true || echo false ;;
+    *) die "inspect: only {{.State.Running}} and {{.State.Health.Status}}" ;;
+  esac
+}
+
+cmd_ps(){
+  printf 'k3s-docker-ps-unanswerable\t0.0.0.0:1->1/tcp\n'
+}
+
+rerun_migrate(){
+  local job="$REPO/auto/19c-job-kuloko-migrate.yaml"
+  [ -f "$job" ] || die "migrate: $job not found"
+  k delete job kuloko-api-migrate --ignore-not-found >/dev/null || exit 1
+  "${KC[@]}" apply -f "$job" >/dev/null || exit 1
+  if ! k wait --for=condition=complete job/kuloko-api-migrate --timeout=300s >/dev/null; then
+    k logs job/kuloko-api-migrate --tail=60 >&2
+    exit 1
+  fi
+  k logs job/kuloko-api-migrate
+}
+
+cmd_start(){
+  local target=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -a|--attach) shift ;;
+      -*) die "start: unsupported flag $1" ;;
+      *) target="$1"; shift ;;
+    esac
+  done
+  [ "$target" = kuloko-api-migrate ] || die "start: only kuloko-api-migrate (re-runs its Job)"
+  rerun_migrate
+}
+
+cmd_compose(){
+  local sub svc d
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -p|--project-name|-f|--file|--env-file) shift 2 ;;
+      --project-name=*|--file=*|--env-file=*) shift ;;
+      *) break ;;
+    esac
+  done
+  sub="${1:-}"; [ $# -gt 0 ] && shift
+  case "$sub" in
+    logs) cmd_logs "$@" ;;
+    restart)
+      [ $# -eq 1 ] || die "compose restart: one service"
+      d="$(deploy_for "$1")"
+      k rollout restart "deploy/$d" >/dev/null || exit 1
+      exec "${KC[@]}" -n "$NS" rollout status "deploy/$d" --timeout=300s ;;
+    run)
+      svc=""
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --rm|-T) shift ;;
+          -*) die "compose run: unsupported flag $1" ;;
+          *) svc="$1"; shift; break ;;
+        esac
+      done
+      if [ "$svc" = kuloko-api-migrate ] && [ $# -eq 0 ]; then rerun_migrate; exit; fi
+      [ $# -gt 0 ] || die "compose run: $svc with no command"
+      exec "${KC[@]}" -n "$NS" exec "deploy/$(deploy_for "$svc")" -- "$@" ;;
+    *) die "compose: '$sub' is not translated" ;;
+  esac
+}
+
+CURL_PY=$(cat <<'PY'
+import sys, urllib.request, urllib.error
+args = sys.argv[1:]
+method = data = url = None
+headers = {}
+fail = False
+i = 0
+while i < len(args):
+    a = args[i]
+    if a in ("-X", "--request"):
+        method = args[i + 1]; i += 2
+    elif a in ("-H", "--header"):
+        k, _, v = args[i + 1].partition(":"); headers[k.strip()] = v.strip(); i += 2
+    elif a in ("-d", "--data", "--data-raw", "--data-binary"):
+        data = args[i + 1].encode(); i += 2
+    elif a in ("--silent", "--show-error"):
+        i += 1
+    elif a == "--fail":
+        fail = True; i += 1
+    elif len(a) > 1 and a[0] == "-" and a[1] != "-" and set(a[1:]) <= set("sSf"):
+        fail = fail or "f" in a; i += 1
+    elif a.startswith("-"):
+        sys.exit("k3s-docker curl: unsupported flag " + a)
+    else:
+        url = a; i += 1
+if not url:
+    sys.exit("k3s-docker curl: no URL")
+req = urllib.request.Request(url, data=data, headers=headers,
+                             method=method or ("POST" if data is not None else "GET"))
+try:
+    with urllib.request.urlopen(req, timeout=110) as r:
+        sys.stdout.buffer.write(r.read())
+except urllib.error.HTTPError as e:
+    if fail:
+        sys.exit(22)
+    sys.stdout.buffer.write(e.read())
+except OSError:
+    sys.exit(7)
+PY
+)
+
+cmd_run(){
+  local image=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --rm|-i) shift ;;
+      --network|--net) shift 2 ;;
+      --network=*|--net=*) shift ;;
+      -*) die "run: unsupported flag $1" ;;
+      *) image="$1"; shift; break ;;
+    esac
+  done
+  case "$image" in
+    curlimages/curl|curlimages/curl:*) ;;
+    *) die "run: only curlimages/curl is translated (got '$image')" ;;
+  esac
+  exec "${KC[@]}" -n "$NS" exec deploy/kuloko-api -- python -c "$CURL_PY" "$@"
+}
+
+[ $# -ge 1 ] || die "no command"
+sub="$1"; shift
+case "$sub" in
+  exec)    cmd_exec "$@" ;;
+  logs)    cmd_logs "$@" ;;
+  cp)      cmd_cp "$@" ;;
+  inspect) cmd_inspect "$@" ;;
+  ps)      cmd_ps ;;
+  start)   cmd_start "$@" ;;
+  compose) cmd_compose "$@" ;;
+  run)     cmd_run "$@" ;;
+  *)       die "'$sub' is not translated: k3s has no Docker (see tests/k3s/docker)" ;;
+esac

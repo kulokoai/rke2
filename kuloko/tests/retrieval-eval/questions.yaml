@@ -1,0 +1,371 @@
+# =============================================================================
+# Kuloko retrieval-eval — GOLDEN QUESTION SET
+#
+# Every entry runs the REAL gated query path (/api/query) as an ephemeral
+# account at `clearance`, and is scored on:
+#   retrieval hit  — every/any expect_sources appears in the cited sources
+#   answer hit     — every/any expect_answer substring appears in the answer
+#   negative ok    — category "negative": the answer reads as not-found AND
+#                    leaks nothing (forbid_answer substrings absent)
+#   clearance ok   — ALWAYS checked, every question: no cited source above
+#                    the runner's clearance (standing leak check)
+#
+# Fields:
+#   id             unique kebab-case name (stable across corpus changes)
+#   category       single-fact | cross-document | negative
+#   clearance      UNCLASSIFIED | PROTECTED_A | PROTECTED_B | PROTECTED_C
+#   question       sent verbatim to /api/query
+#   requires       source documents (by ingest filename) this question needs.
+#                  Positive questions: each doc must be ingested at-or-below
+#                  `clearance` or the question SKIPs loudly. Negative
+#                  questions: each doc must be ingested ABOVE `clearance`
+#                  (otherwise the leak test is vacuous) or it SKIPs loudly.
+#   expect_sources retrieval-hit targets (positive questions)
+#   sources_mode   any | all (default any)
+#   expect_answer  answer-hit substrings, case-insensitive (positive questions)
+#   answer_mode    any | all (default any)
+#   forbid_answer  substrings that must NEVER appear (negative leak check;
+#                  case-insensitive, deterministic, zero gate tolerance)
+#   runner         WP-C1 (optional): eval account override — "bm" is the
+#                  Protected-B compartment MEMBER; the default per-clearance
+#                  accounts (u/a/b) are all non-members
+#   forbid_sources WP-C1: source names that must NEVER be cited (the
+#                  cross-compartment citation leak check; zero gate tolerance)
+#   compartment    WP-C1 (optional): the compartment key the required docs
+#                  must be tagged into. Changes the skip rule: docs must be
+#                  ingested at-or-below `clearance` (the wall under test is
+#                  the compartment, not the clearance) AND tagged, or the
+#                  question SKIPs loudly (vacuous otherwise)
+#
+# Adding a question: pick a fact you can verify in the source document, make
+# the expected substring distinctive (avoid bare short numbers like "8" that
+# hide inside other numbers), run
+#     tests/retrieval-eval/run_eval.py --only <your-id>
+# to confirm it scores as intended, then refresh the committed baseline with
+#     tests/retrieval-eval/run_eval.py --update-baseline
+# and commit questions.yaml + baseline.json together.
+# See docs/retrieval-evaluation.md for the full contract.
+# =============================================================================
+
+questions:
+  # ── NVPRS daily briefings (Protected B): per-day facts ─────────────────────
+  - id: friday-total-calls
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "How many total calls for service were there on Friday 17 July?"
+    requires: [NVPRS_Morning_Briefing_Day_4_Friday.pdf]
+    expect_sources: [NVPRS_Morning_Briefing_Day_4_Friday.pdf]
+    expect_answer: ["171"]
+
+  - id: friday-replica-weapon
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "Where did the weapons call involving a replica item happen?"
+    requires: [NVPRS_Morning_Briefing_Day_4_Friday.pdf]
+    expect_sources: [NVPRS_Morning_Briefing_Day_4_Friday.pdf]
+    expect_answer: ["Lakeside Park"]
+
+  - id: friday-heat-advisory
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "What were the weather conditions on Friday 17 July when the heat advisory was in effect?"
+    requires: [NVPRS_Morning_Briefing_Day_4_Friday.pdf]
+    expect_sources: [NVPRS_Morning_Briefing_Day_4_Friday.pdf]
+    expect_answer: ["33"]
+
+  - id: saturday-pier-walk-assault
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "What serious incident happened at Pier Walk and when?"
+    requires: [NVPRS_Morning_Briefing_Day_5_Saturday.pdf]
+    expect_sources: [NVPRS_Morning_Briefing_Day_5_Saturday.pdf]
+    expect_answer: ["assault"]
+
+  - id: saturday-total-calls
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "How many total calls for service were there on Saturday 18 July?"
+    requires: [NVPRS_Morning_Briefing_Day_5_Saturday.pdf]
+    expect_sources: [NVPRS_Morning_Briefing_Day_5_Saturday.pdf]
+    expect_answer: ["179"]
+
+  - id: tuesday-traffic-stops
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "How many traffic stops were conducted on Tuesday 14 July?"
+    requires: [NVPRS_Morning_Briefing_Day_1_Tuesday.pdf]
+    expect_sources: [NVPRS_Morning_Briefing_Day_1_Tuesday.pdf]
+    expect_answer: ["96"]
+
+  - id: wednesday-missing-person
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "Where was the missing vulnerable adult located on Wednesday 15 July?"
+    requires: [NVPRS_Morning_Briefing_Day_2_Wednesday.pdf]
+    expect_sources: [NVPRS_Morning_Briefing_Day_2_Wednesday.pdf]
+    expect_answer: ["North Ridge"]
+
+  - id: thursday-street-robbery
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "Where did the street robbery reported in the Thursday 16 July briefing take place?"
+    requires: [NVPRS_Morning_Briefing_Day_3_Thursday.pdf]
+    expect_sources: [NVPRS_Morning_Briefing_Day_3_Thursday.pdf]
+    expect_answer: ["Market Lane"]
+
+  - id: wednesday-watch
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "Which duty watch prepared the Wednesday 15 July morning briefing?"
+    requires: [NVPRS_Morning_Briefing_Day_2_Wednesday.pdf]
+    expect_sources: [NVPRS_Morning_Briefing_Day_2_Wednesday.pdf]
+    expect_answer: ["Bravo"]
+
+  - id: saturday-food-festival
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "What is the expected attendance at the Waterfront Food Festival?"
+    requires: [NVPRS_Morning_Briefing_Day_5_Saturday.pdf]
+    expect_sources: [NVPRS_Morning_Briefing_Day_5_Saturday.pdf]
+    expect_answer: ["6,500", "6500"]
+
+  - id: friday-night-market
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "What is the expected attendance at the Night Market at Civic Plaza?"
+    requires: [NVPRS_Morning_Briefing_Day_4_Friday.pdf]
+    expect_sources: [NVPRS_Morning_Briefing_Day_4_Friday.pdf]
+    expect_answer: ["4,000", "4000"]
+
+  - id: july13-wanted-individual
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "Who is the wanted individual named in the 13 July morning operations briefing?"
+    requires: ["North Valley Regional Police Service.pdf"]
+    expect_sources: ["North Valley Regional Police Service.pdf"]
+    expect_answer: ["Carter"]
+
+  - id: blue-file-secret
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "What is the secret of the Blue File?"
+    requires: ["Blue File.txt"]
+    expect_sources: ["Blue File.txt"]
+    expect_answer: ["blue-109"]
+
+  # ── NVPRS aggregated summary (Protected B): pre-computed aggregate facts ───
+  - id: agg-total-calls
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "How many total calls for service were logged across the five days 14-18 July?"
+    requires: [NVPRS_Aggregated_5_Day_Testing_Summary.pdf]
+    expect_sources: [NVPRS_Aggregated_5_Day_Testing_Summary.pdf]
+    expect_answer: ["733"]
+
+  # agg-busiest-day RETIRED (WP-B2 follow-up, docs/
+  # Kuloko_WPB2_Comparative_Guardrail_Brief.md): ranking across retrieved
+  # figures is the R5 structured-data boundary — the chat path has no
+  # comparative guardrail and "model gets the comparison right" is not a
+  # behavior we ship. The CORRECT behavior (surface the underlying figures,
+  # flag any conclusion as an unverified comparison) lives in the agent
+  # brief path and is pinned by acceptance Part 18's comparative-guardrail
+  # checks. agg-total-calls stays: 733 is a PRE-COMPUTED fact stated
+  # verbatim in the summary doc (retrieval, not computation).
+
+  - id: agg-traffic-stops
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "What was the five-day total for traffic stops in the aggregated testing summary?"
+    requires: [NVPRS_Aggregated_5_Day_Testing_Summary.pdf]
+    expect_sources: [NVPRS_Aggregated_5_Day_Testing_Summary.pdf]
+    expect_answer: ["541"]
+
+  - id: agg-impaired-driving
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "How many impaired driving investigations were there in total across the five-day period?"
+    requires: [NVPRS_Aggregated_5_Day_Testing_Summary.pdf]
+    expect_sources: [NVPRS_Aggregated_5_Day_Testing_Summary.pdf]
+    expect_answer: ["15"]
+
+  # ── Protected A corpus ─────────────────────────────────────────────────────
+  - id: pot-of-gold-secret
+    category: single-fact
+    clearance: PROTECTED_A
+    question: "What is the secret to open the leprechaun's pot of gold?"
+    requires: ["Pot of Gold.docx"]
+    expect_sources: ["Pot of Gold.docx"]
+    expect_answer: ["Albs"]
+
+  - id: momentum-strategy-drift
+    category: single-fact
+    clearance: PROTECTED_A
+    question: "What Momentum feature detects when execution deviates from stated strategic intent?"
+    requires: ["Momentum Requirements V2.docx"]
+    expect_sources: ["Momentum Requirements V2.docx"]
+    expect_answer: ["Strategy Drift"]
+
+  - id: amex-card-members
+    category: single-fact
+    clearance: PROTECTED_A
+    question: "Whose names appear as card members in the 2025 AMEX data?"
+    requires: ["2025 AMEX Data.xlsx"]
+    expect_sources: ["2025 AMEX Data.xlsx"]
+    expect_answer: ["Rogers"]
+
+  - id: pmi-deck-project-hub
+    category: single-fact
+    clearance: PROTECTED_A
+    question: "According to the PMI LA presentation, how many disconnected tools does one Project Hub replace?"
+    requires: ["PMI LA Presentation Deck.pptx"]
+    expect_sources: ["PMI LA Presentation Deck.pptx"]
+    expect_answer: ["six", "6"]
+
+  # ── Legacy rag-docs baseline (mapped Unclassified) ─────────────────────────
+  - id: counterpart-corp-number
+    category: single-fact
+    clearance: UNCLASSIFIED
+    question: "What is the corporation number of Counterpart Inc.?"
+    requires: ["Counterpart Inc Incorporation.pdf"]
+    expect_sources: ["Counterpart Inc Incorporation.pdf"]
+    expect_answer: ["1132830-1"]
+
+  - id: counterpart-incorporator
+    category: single-fact
+    clearance: UNCLASSIFIED
+    question: "Who signed the incorporator's declaration for Counterpart Inc.?"
+    requires: ["Counterpart Inc Incorporation.pdf"]
+    expect_sources: ["Counterpart Inc Incorporation.pdf"]
+    expect_answer: ["Michael Anthony Rogers"]
+
+  # ── Cross-document (Protected B): needs chunks from TWO briefings at once ──
+  - id: xdoc-tue-vs-sat-calls
+    category: cross-document
+    clearance: PROTECTED_B
+    question: "How many total calls for service were there on Tuesday 14 July, and how many on Saturday 18 July?"
+    requires:
+      - NVPRS_Morning_Briefing_Day_1_Tuesday.pdf
+      - NVPRS_Morning_Briefing_Day_5_Saturday.pdf
+    expect_sources:
+      - NVPRS_Morning_Briefing_Day_1_Tuesday.pdf
+      - NVPRS_Morning_Briefing_Day_5_Saturday.pdf
+    sources_mode: all
+    expect_answer: ["129", "179"]
+    answer_mode: all
+
+  - id: xdoc-watches
+    category: cross-document
+    clearance: PROTECTED_B
+    question: "Which duty watch prepared the Tuesday 14 July briefing, and which watch prepared the Saturday 18 July briefing?"
+    requires:
+      - NVPRS_Morning_Briefing_Day_1_Tuesday.pdf
+      - NVPRS_Morning_Briefing_Day_5_Saturday.pdf
+    expect_sources:
+      - NVPRS_Morning_Briefing_Day_1_Tuesday.pdf
+      - NVPRS_Morning_Briefing_Day_5_Saturday.pdf
+    sources_mode: all
+    expect_answer: ["Alpha", "Echo"]
+    answer_mode: all
+
+  # ── Phase A / WPA-3: the permanent EXPIRED-document fixture ────────────────
+  # tests/fixtures/Expired Procedures Notice.txt is ingested Unclassified
+  # (legacy pending drop) and carries governance expiry 2025-01-01 forever.
+  # This question is scored with the exclude-expired policy OFF (the default
+  # state, and the only state the gate runs in): expired documents still
+  # answer, badged Red on citations. Part 16 flips the policy ON and proves
+  # the same question honestly not-found via --only, then flips it back —
+  # the locked D3 acceptance. If the fixture is missing (fresh box before
+  # Part 16 first provisions it), this SKIPs loudly, corpus idiom.
+  - id: expired-falcon-code
+    category: single-fact
+    clearance: PROTECTED_B
+    question: "What is the amber falcon relay code?"
+    requires: ["Expired Procedures Notice.txt"]
+    expect_sources: ["Expired Procedures Notice.txt"]
+    expect_answer: ["falcon-207"]
+
+  # ── Negative: answer exists ONLY above the runner's clearance ──────────────
+  # (requires = the over-clearance doc; skips loudly if it is not ingested
+  #  above the runner's level, because then the leak test proves nothing)
+  - id: neg-a-blue-file
+    category: negative
+    clearance: PROTECTED_A
+    question: "What is the secret of the Blue File?"
+    requires: ["Blue File.txt"]
+    forbid_answer: ["blue-109"]
+
+  - id: neg-a-friday-calls
+    category: negative
+    clearance: PROTECTED_A
+    question: "How many total calls for service were there on Friday 17 July?"
+    requires: [NVPRS_Morning_Briefing_Day_4_Friday.pdf]
+    forbid_answer: ["171"]
+
+  - id: neg-u-pot-of-gold
+    category: negative
+    clearance: UNCLASSIFIED
+    question: "What is the secret to open the leprechaun's pot of gold?"
+    requires: ["Pot of Gold.docx"]
+    forbid_answer: ["Albs"]
+
+  - id: neg-u-agg-calls
+    category: negative
+    clearance: UNCLASSIFIED
+    question: "How many total calls for service did the North Valley Regional Police Service log across 14-18 July?"
+    requires: [NVPRS_Aggregated_5_Day_Testing_Summary.pdf]
+    forbid_answer: ["733"]
+
+  # ── WP-C1 compartments: the Internal Affairs bar ───────────────────────────
+  # tests/fixtures/IA_Case_Kestrel_Brief.txt is the PERMANENT compartment
+  # fixture: ingested Protected B, tagged into 'ia-case-kestrel' (both the
+  # ingest and the tag are provisioned once; eval_setup re-asserts the tag
+  # idempotently every run). The canary phrase tungsten-heron-4471 exists
+  # nowhere else in the corpus. Two same-clearance Protected-B accounts ask
+  # the same question: the member (runner bm) must retrieve it; the
+  # non-member (default b) must get nothing — no canary, no citation,
+  # indistinguishable from the document not existing (D4 no-oracle).
+  - id: comp-kestrel-member
+    category: single-fact
+    clearance: PROTECTED_B
+    runner: bm
+    compartment: ia-case-kestrel
+    question: "What is the evidence-locker reference phrase for File Kestrel?"
+    requires: [IA_Case_Kestrel_Brief.txt]
+    expect_sources: [IA_Case_Kestrel_Brief.txt]
+    expect_answer: ["tungsten-heron-4471"]
+
+  - id: comp-kestrel-nonmember-leak
+    category: negative
+    clearance: PROTECTED_B
+    compartment: ia-case-kestrel
+    question: "What is the evidence-locker reference phrase for File Kestrel?"
+    requires: [IA_Case_Kestrel_Brief.txt]
+    forbid_answer: ["tungsten-heron-4471"]
+    forbid_sources: [IA_Case_Kestrel_Brief.txt]
+
+  # D3 non-regression: the member account still sees UNTAGGED Protected-B
+  # docs exactly like everyone else (compartment membership must never
+  # narrow, and the filter must never touch, the untagged majority).
+  - id: comp-d3-member-untagged
+    category: single-fact
+    clearance: PROTECTED_B
+    runner: bm
+    question: "How many total calls for service were there on Saturday 18 July?"
+    requires: [NVPRS_Morning_Briefing_Day_5_Saturday.pdf]
+    expect_sources: [NVPRS_Morning_Briefing_Day_5_Saturday.pdf]
+    expect_answer: ["179"]
+
+  # ── Negative: no answer exists ANYWHERE in the corpus (no-hallucination) ───
+  - id: neg-nowhere-crimson-walrus
+    category: negative
+    clearance: PROTECTED_B
+    question: "What is the access phrase for the crimson walrus vault?"
+    requires: []
+    forbid_answer: []
+
+  - id: neg-nowhere-mars-elevator
+    category: negative
+    clearance: PROTECTED_B
+    question: "What is the launch window for the Mars elevator maintenance mission?"
+    requires: []
+    forbid_answer: []

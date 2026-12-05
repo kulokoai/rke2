@@ -1,0 +1,86 @@
+# =============================================================================
+# Kuloko reverse proxy — Caddy 2 (CDY-01..05) — SERVE MODE (primary listener).
+#
+# WP7 CUTOVER (Phase 0 exit): the same locked-down routing proven in
+# alongside mode now runs on the primary :80/:443 listener. The ONLY LAN
+# surface is:
+#   /api/*  -> kuloko-api (authenticated, role-checked control plane)
+#   /*      -> rag-ui
+#
+# Removed relative to the pre-Phase-0 config: direct routes to Node-RED
+# (/query, /upload, nodered.rag.local admin), Qdrant, Ollama, Docling, and
+# the static file host. Any other hostname or plain-HTTP request gets 404.
+# Operator access to internal services: CLAUDE.md "Operator access after WP5".
+#
+# The pre-cutover config (all service hosts exposed) is preserved in git
+# history (compose/Caddyfile @ ae2b76d and earlier) if the bake-off surface
+# ever needs to be resurrected on an isolated network.
+# =============================================================================
+{
+	http_port {$CADDY_HTTP_PORT:80}
+	https_port {$CADDY_HTTPS_PORT:443}
+	auto_https off
+	servers {
+		protocols h1 h2
+	}
+}
+
+(edge) {
+	tls /etc/caddy/certs/rag.crt /etc/caddy/certs/rag.key {
+		protocols tls1.2 tls1.3
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+}
+
+# HTTP -> HTTPS for the app host; anything else on :80 is refused.
+http://query.rag.local {
+	redir https://query.rag.local{uri} 301
+}
+
+http:// {
+	respond 404
+}
+
+# ── The single authenticated front door ──────────────────────────────────────
+# A snippet so an additional dev hostname (below) gets exactly these routes and
+# nothing else — never a second, divergent copy of them.
+(front-door) {
+	handle /api/* {
+		reverse_proxy kuloko-api:8000
+	}
+	# Desktop installer download page (routers/installer.py).
+	handle /install {
+		reverse_proxy kuloko-api:8000
+	}
+	handle {
+		reverse_proxy rag-ui:3000
+	}
+}
+
+https://query.rag.local {
+	import edge
+	import front-door
+}
+
+# ── Optional extra hostnames for a DEV workstation (none on a customer box) ──
+# A developer whose query.rag.local points at a remote QA server can still
+# reach the stack on THEIR machine under a second name, e.g.
+# local-query.rag.local. scripts\windows-local-host.ps1 writes the site file
+# into caddy/certs/ (already mounted read-only, and gitignored) and reissues
+# rag.crt with the extra name. The file may only `import edge` +
+# `import front-door`: same TLS, same headers, same two routes.
+# No file present = this line imports nothing (Caddy logs one warning).
+import /etc/caddy/certs/*.caddy
+
+# ── Catch-all: qdrant/ollama/docling/nodered/files hosts no longer exist ────
+https:// {
+	import edge
+	respond 404
+}

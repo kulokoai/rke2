@@ -1,0 +1,130 @@
+{
+  "id": "legal",
+  "name": "Law firm",
+  "description": "Public, Confidential and Privileged levels, practice-area labels, partners who open walled matters, and a conflicts officer as custodian.",
+  "restricted_cases": true,
+  "levels": [
+    {
+      "code": "UNCLASSIFIED",
+      "display_label": "Public",
+      "hidden": false
+    },
+    {
+      "code": "PROTECTED_A",
+      "display_label": "Confidential",
+      "hidden": false
+    },
+    {
+      "code": "PROTECTED_B",
+      "display_label": "Privileged",
+      "hidden": false
+    },
+    {
+      "code": "PROTECTED_C",
+      "display_label": "Protected C",
+      "hidden": true
+    }
+  ],
+  "labels": [
+    {
+      "key": "litigation",
+      "label": "Litigation",
+      "visibility": "open"
+    },
+    {
+      "key": "corporate",
+      "label": "Corporate",
+      "visibility": "open"
+    },
+    {
+      "key": "finance",
+      "label": "Finance",
+      "visibility": "open"
+    }
+  ],
+  "roles": [
+    {
+      "name": "Associate",
+      "description": "Lawyers: litigation and corporate work up to Confidential.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A"
+      ],
+      "labels": [
+        "litigation",
+        "corporate"
+      ],
+      "permissions": [
+        "query.run",
+        "query.history.view",
+        "query.feedback",
+        "source.view",
+        "source.upload",
+        "prompt.use",
+        "prompt.create.personal",
+        "agent.run"
+      ]
+    },
+    {
+      "name": "Partner",
+      "description": "Responsible lawyers; may open walled matters.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A",
+        "PROTECTED_B"
+      ],
+      "labels": [
+        "litigation",
+        "corporate",
+        "finance"
+      ],
+      "permissions": [
+        "query.run",
+        "query.history.view",
+        "query.feedback",
+        "source.view",
+        "source.upload",
+        "prompt.use",
+        "prompt.create.personal",
+        "agent.run",
+        "documents.compartment",
+        "documents.legalhold",
+        "classification.downgrade",
+        "cases.create"
+      ]
+    },
+    {
+      "name": "Conflicts Officer",
+      "description": "Records and conflicts: custodian of walled matters. Sees their codes and teams, never their documents.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A",
+        "PROTECTED_B"
+      ],
+      "labels": [],
+      "permissions": [
+        "source.view",
+        "documents.legalhold",
+        "documents.govern",
+        "cases.custodian"
+      ]
+    }
+  ],
+  "case_types": [
+    {
+      "name": "Matter",
+      "review_interval_days": 180,
+      "roles": [
+        "Partner"
+      ]
+    },
+    {
+      "name": "Conflict wall",
+      "review_interval_days": 90,
+      "roles": [
+        "Partner"
+      ]
+    }
+  ],
+  "custodian_role": "Conflicts Officer"
+}

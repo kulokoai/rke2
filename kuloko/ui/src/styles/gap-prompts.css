@@ -1,0 +1,91 @@
+/* UI gap audit (docs/Kuloko_UI_Gap_Audit_2026-10-04.md) — prompts area. */
+
+/* ── Agent Studio (PRM-01, 02, 11, 12, 14, 16) ─────────────────────────── */
+.gap-prm-hint {
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+.gap-prm-nowrap {
+  white-space: nowrap;
+}
+.gap-prm-agent-about {
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+.gap-prm-run-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.gap-prm-run-detail {
+  padding: 6px 0;
+}
+.gap-prm-agent-edit {
+  border-left: 3px solid var(--line, #d7dbe4);
+  padding: 4px 0 8px 12px;
+}
+
+/* ── Prompt Library / Builder / picker (PRM-05 … PRM-24) ───────────────── */
+.gap-prm-audience {
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+.gap-prm-preview-vars {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.gap-prm-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.gap-prm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gap-prm-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+}
+.gap-prm-current {
+  margin-left: 6px;
+}
+.gap-prm-version-body {
+  white-space: pre-wrap;
+  background: var(--light);
+  padding: 10px;
+  border-radius: 6px;
+  max-height: 280px;
+  overflow: auto;
+  margin: 0;
+}
+.gap-prm-scope-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+.gap-prm-scope-chip {
+  border: 1px solid var(--line, #d7dbe4);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+.gap-prm-scope-chip.active {
+  background: var(--blue, #3A7BD5);
+  border-color: var(--blue, #3A7BD5);
+  color: #fff;
+}
+.gap-prm-warn {
+  color: var(--amber, #92520A);
+  font-weight: 600;
+}

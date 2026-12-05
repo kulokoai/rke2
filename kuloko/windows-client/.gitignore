@@ -1,0 +1,25 @@
+# Nothing document-derived should ever exist in this tree, but belt and braces.
+*.pdf
+*.docx
+!docs/Kuloko_Desktop_App_Prototype_Requirements_v1.1.docx
+~$*
+
+# Build output
+node_modules/
+dist/
+target/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.tsbuildinfo
+.tsbuild/
+mock-appliance/captures/
+testdata/
+
+# QA installer: generated / copied in by build-qa-installer.ps1
+app/src-tauri/installer/qa/hooks.generated.nsh
+app/src-tauri/installer/qa/qa-ca.crt
+
+# Bundled Kuloko Prep runtime: built by tools/build-prep-runtime.ps1 (~2 GB)
+build/

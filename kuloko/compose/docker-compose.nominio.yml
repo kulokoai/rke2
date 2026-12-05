@@ -1,0 +1,13 @@
+# Opt-out override: do not start MinIO (KULOKO_SKIP_MINIO=1 ./deploy.sh).
+#
+# MinIO stopped publishing its community images: minio/minio and minio/mc are
+# gone from Docker Hub (the repository answers 404) and the pinned tags are not
+# on quay.io either (checked 2026-11-05), so a fresh workstation cannot pull
+# them. Nothing in Kuloko reads MinIO today (no reference in backend/, ui/,
+# appliance/ or auto/), so the workstation stack runs fine without it. The
+# services are moved behind a profile; nothing else depends on them.
+services:
+  minio:
+    profiles: ["minio"]
+  minio-init:
+    profiles: ["minio"]

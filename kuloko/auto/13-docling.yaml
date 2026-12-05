@@ -1,0 +1,145 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: docling
+  namespace: rag
+  labels:
+    app: docling
+spec:
+  # Docling can be memory-hungry (OCR/model init). Keep one stable replica
+  # and give it enough RAM to avoid OOMKilled -> ECONNREFUSED from clients.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: docling
+  progressDeadlineSeconds: 1800
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: docling
+    spec:
+      runtimeClassName: nvidia
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+      containers:
+        - name: docling
+          # Built by deploy.sh from docling/Dockerfile and imported into k3s.
+          # Keep the tag in sync with auto/13b-docling-cpu.yaml.
+          image: kuloko-docling:v1.33.0
+          imagePullPolicy: Never
+          workingDir: /mnt/data/shared/docling-scratch
+          ports:
+            - containerPort: 5001
+          env:
+            # Disable Gradio UI to reduce memory footprint on headless servers.
+            - name: DOCLING_SERVE_ENABLE_UI
+              value: "false"
+            - name: DOCLING_SERVE_SCRATCH_PATH
+              value: /mnt/data/shared/docling-scratch
+            - name: DOCLING_SERVE_SINGLE_USE_RESULTS
+              value: "false"
+            - name: GRADIO_ALLOWED_PATHS
+              value: /mnt/data/shared
+            - name: GRADIO_TEMP_DIR
+              value: /mnt/data/shared/docling-scratch
+            # Disable remote VLM services; this reduces memory/compute footprint.
+            - name: DOCLING_SERVE_ENABLE_REMOTE_SERVICES
+              value: "false"
+            # docling reads DOCLING_DEVICE (env prefix DOCLING_ + field device).
+            # DOCLING_SERVE_DEVICE is not read; it is kept so a grep for the
+            # old name still resolves.
+            - name: DOCLING_DEVICE
+              value: "cuda"
+            - name: DOCLING_SERVE_DEVICE
+              value: "cuda"
+            # 8 -> 12 for the 32-core host. NOTE: DOCLING_NUM_WORKERS here is a
+            # first-boot literal only — deploy.sh:612 overwrites it via `kubectl set
+            # env` from ${DOCLING_NUM_WORKERS}, so auto/custom.conf is the authority.
+            # OCR_THREADS and OMP_NUM_THREADS have no deploy.sh override and are set
+            # only here.
+            - name: DOCLING_NUM_WORKERS
+              value: "12"
+            - name: OCR_THREADS
+              value: "12"
+            - name: OMP_NUM_THREADS
+              value: "12"
+            - name: OPENBLAS_NUM_THREADS
+              value: "1"
+            - name: MKL_NUM_THREADS
+              value: "1"
+            - name: NUMEXPR_NUM_THREADS
+              value: "1"
+          resources:
+            requests:
+              # This is the OCR pod (see DOCLING_CPU_SHARE: text goes to docling-cpu).
+              # A 10Gi request is reserved by the scheduler permanently, including while
+              # nothing is converting. 4Gi reserves a sane floor; the limit below still
+              # allows real OCR peaks.
+              memory: "4Gi"
+              cpu: "2"
+              # Match limits — required for reliable GPU allocation with time-slicing.
+              nvidia.com/gpu: "1"
+            limits:
+              # Trimmed modestly, not aggressively: OCR (rasterise + layout + table
+              # structure) is the genuinely memory-hungry path and we have no measured
+              # peak for it. Raise again if this pod is OOMKilled.
+              memory: "16Gi"
+              cpu: "12"
+              # GPU time-slicing is configured by deploy.sh so the single
+              # physical GPU appears as 3 virtual GPUs (Ollama + Docling + SFace).
+              nvidia.com/gpu: "1"
+          volumeMounts:
+            - name: docling-data
+              mountPath: /mnt/data/docling
+            - name: shared
+              mountPath: /mnt/data/shared
+          # First start (image pull + model load on GPU) can exceed 3+ minutes.
+          # startupProbe keeps liveness from killing the container while /health is still down.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 5001
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 80
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5001
+            initialDelaySeconds: 120
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5001
+            initialDelaySeconds: 180
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 10
+      volumes:
+        - name: docling-data
+          persistentVolumeClaim:
+            claimName: pvc-docling
+        - name: shared
+          persistentVolumeClaim:
+            claimName: pvc-shared
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: docling
+  namespace: rag
+spec:
+  type: ClusterIP
+  selector:
+    app: docling
+  ports:
+    - port: 5001
+      targetPort: 5001

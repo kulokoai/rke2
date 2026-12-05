@@ -1,0 +1,22 @@
+# =============================================================================
+# Override: INGEST mode (batch / overnight embedding pass).
+#
+# Why this is light, not a GPU arbiter:
+#   In this stack BOTH embedding and LLM generation run inside the SINGLE Ollama
+#   process, and Ollama is the ONLY GPU consumer (Docling is CPU). So there is
+#   never cross-service GPU contention to arbitrate. "Ingest mode" therefore only
+#   re-tunes Ollama so the embedding batches get the card cleanly:
+#
+#   - OLLAMA_KEEP_ALIVE=0  -> the resident 14B chat model unloads when idle, so a
+#     big embedding batch is never squeezed for VRAM on smaller cards.
+#   - OLLAMA_NUM_PARALLEL=1 -> serialise embed calls (Node-RED batches 96 at a
+#     time); avoids runner thrash during a long unattended run.
+#
+# Serve mode (the default, no override) keeps KEEP_ALIVE=30m so the LLM stays hot
+# for fast queries. Switch with:  ./deploy.sh ingest   /   ./deploy.sh serve
+# =============================================================================
+services:
+  ollama:
+    environment:
+      OLLAMA_KEEP_ALIVE: "0"
+      OLLAMA_NUM_PARALLEL: "1"

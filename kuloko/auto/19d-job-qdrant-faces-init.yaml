@@ -1,0 +1,29 @@
+# Creates faces (128-d SFace) and frdescription (768-d text).
+#
+# The script is NOT duplicated here: auto/deploy.sh creates the ConfigMap
+# `qdrant-faces-init` from compose/init/qdrant-faces-init.sh.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: qdrant-faces-init
+  namespace: rag
+spec:
+  backoffLimit: 5
+  template:
+    metadata:
+      labels:
+        app: qdrant-faces-init
+    spec:
+      containers:
+        - name: qdrant-faces-init
+          image: curlimages/curl:latest
+          command: ["/bin/sh", "/init/qdrant-faces-init.sh"]
+          volumeMounts:
+            - name: init
+              mountPath: /init
+      volumes:
+        - name: init
+          configMap:
+            name: qdrant-faces-init
+            defaultMode: 0555
+      restartPolicy: OnFailure

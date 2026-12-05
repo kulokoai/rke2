@@ -1,0 +1,171 @@
+###############################################
+# Control-plane data services for kuloko-api (auth, RBAC, audit, sessions).
+# Ported from compose/docker-compose.yml (kuloko-db, redis).
+#
+# Secrets come from the `kuloko-secrets` Secret created by auto/deploy.sh
+# (create-if-missing). The kuloko_api application role is created/synced by
+# deploy.sh (kuloko_sync_db_role) so it works on fresh AND pre-existing data.
+###############################################
+
+# ── kuloko-db — control-plane PostgreSQL (separate from the `postgres` rag DB) ──
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kuloko-db
+  namespace: rag
+  labels:
+    app: kuloko-db
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: kuloko-db
+  template:
+    metadata:
+      labels:
+        app: kuloko-db
+    spec:
+      # postgres:16-alpine runs as uid/gid 70; fsGroup lets the RWO volume be group-writable.
+      securityContext:
+        fsGroup: 70
+      containers:
+        - name: kuloko-db
+          image: postgres:16.14-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: kuloko_admin
+            - name: POSTGRES_DB
+              value: kuloko
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kuloko-secrets
+                  key: KULOKO_PG_SUPER_PASSWORD
+            # Subdirectory: the volume root is a hostPath and must not be the data dir itself.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              memory: "1Gi"
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -h localhost -U kuloko_admin -d kuloko"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 18
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -h localhost -U kuloko_admin -d kuloko"]
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pvc-kuloko-db
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kuloko-db
+  namespace: rag
+spec:
+  type: ClusterIP
+  selector:
+    app: kuloko-db
+  ports:
+    - port: 5432
+      targetPort: 5432
+
+---
+# ── redis — session store + login rate-limit counters ──
+# noeviction: a full Redis must fail writes loudly, never silently drop a session.
+# AOF on so sessions survive a pod restart.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: rag
+  labels:
+    app: redis
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:7.4.9-alpine
+          command:
+            - sh
+            - -c
+            - exec redis-server --requirepass "$KULOKO_REDIS_PASSWORD" --appendonly yes --maxmemory 192mb --maxmemory-policy noeviction
+          ports:
+            - containerPort: 6379
+          env:
+            - name: KULOKO_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kuloko-secrets
+                  key: KULOKO_REDIS_PASSWORD
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              memory: "256Mi"
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "REDISCLI_AUTH=\"$KULOKO_REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "REDISCLI_AUTH=\"$KULOKO_REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pvc-redis
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: rag
+spec:
+  type: ClusterIP
+  selector:
+    app: redis
+  ports:
+    - port: 6379
+      targetPort: 6379

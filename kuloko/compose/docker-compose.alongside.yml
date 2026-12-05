@@ -1,0 +1,25 @@
+# =============================================================================
+# Override: ALONGSIDE-K3s mode (parallel bake-off run on MUBAI).
+# K3s/Traefik already holds host :80 and :443, so move Caddy to :8080 / :8443.
+# Everything else stays internal on the Compose networks — no other host ports.
+#
+# Usage (normally via ./deploy.sh alongside):
+#   docker compose -f docker-compose.yml -f docker-compose.alongside.yml up -d
+#
+# deploy.sh also sets RAG_PUBLIC_URL=https://query.rag.local:8443 in .env. That
+# was the NextAuth callback base; next-auth has since been removed, so nothing
+# consumes it today — it is kept as the recorded public URL for this placement.
+# =============================================================================
+services:
+  caddy:
+    environment:
+      CADDY_HTTP_PORT: "8080"
+      CADDY_HTTPS_PORT: "8443"
+    ports: !override
+      - "8080:8080"
+      - "8443:8443"
+    # WP5b: alongside mode serves the locked-down Caddyfile (UI + /api only;
+    # no direct Qdrant/Ollama/Docling/Node-RED routes). Same target path, so
+    # this mount replaces the base one; the serve-mode Caddyfile is untouched.
+    volumes:
+      - ./Caddyfile.alongside:/etc/caddy/Caddyfile:ro

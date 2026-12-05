@@ -1,0 +1,89 @@
+###############################################
+# Pre-ingest — CPU PDF profiler sidecar for ingest routing.
+# Classifies born-digital (text_fast) vs scanned (ocr) and can return
+# PyMuPDF markdown for the fast-path (skip Docling). Node-RED calls
+# POST /v1/profile before Docling convert when PRE_INGEST_ENABLED=1.
+###############################################
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pre-ingest
+  namespace: rag
+  labels:
+    app: pre-ingest
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: pre-ingest
+  template:
+    metadata:
+      labels:
+        app: pre-ingest
+    spec:
+      containers:
+        - name: pre-ingest
+          image: pre-ingest:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8090
+          env:
+            - name: PRE_INGEST_MAX_INFLIGHT
+              value: "8"
+            - name: PRE_INGEST_TEXT_MIN_CHARS
+              value: "100"
+            - name: PRE_INGEST_SCANNED_FRAC
+              value: "0.5"
+            - name: PRE_INGEST_MAX_PAGES
+              value: "20"
+            - name: PRE_INGEST_DETECT_TABLES
+              value: "1"
+            - name: PRE_INGEST_FASTPATH_MIN_CHARS
+              value: "200"
+            - name: PRE_INGEST_FASTPATH_MAX_IMG_COVERAGE
+              value: "0.15"
+            - name: PRE_INGEST_FASTPATH_MIN_CHARS_PER_PAGE
+              value: "400"
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "2"
+              memory: "2560Mi"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8090
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8090
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8090
+            initialDelaySeconds: 30
+            periodSeconds: 30
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pre-ingest
+  namespace: rag
+spec:
+  type: ClusterIP
+  selector:
+    app: pre-ingest
+  ports:
+    - port: 8090
+      targetPort: 8090

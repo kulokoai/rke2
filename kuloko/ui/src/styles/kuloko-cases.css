@@ -1,0 +1,770 @@
+/* WP-AC5b — restricted cases: My cases, the case page, the custodian screen,
+   case types, and the "New restricted case…" form. Built from the existing
+   tokens; no new colours.
+
+   UI review (2026-11-05): one form grammar for every case screen — a field
+   is its label ABOVE its control (.k-case-field), a row of fields wraps
+   (.k-case-new-row), and an inline row (.k-case-inline) keeps a control at
+   its natural width instead of the global 100%-wide field, with the action
+   button beside it. Tables are the shared .k-table inside the admin table
+   card, with row actions right-aligned. */
+
+.k-cases {
+  gap: var(--k-space-4, 16px);
+}
+
+/* ── Cards and section headings ────────────────────────────────────────── */
+
+.k-cases .k-case-card,
+.k-case-actions {
+  margin: 0;
+  padding: 18px 20px;
+}
+
+.k-cases .k-case-card > .k-heading:first-child,
+.k-case-actions > .k-heading:first-child {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+/* A sub-heading inside a card ("Subjects", "Add an existing document",
+   "Emergency access"): set off from the block above it. */
+.k-cases h3.k-heading,
+.k-case-actions h3.k-heading {
+  margin: 20px 0 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--light);
+  font-size: 14px;
+}
+
+/* A one-line summary under a card heading ("Owner: … · Deputy: …"). */
+.k-case-meta {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--slate);
+}
+
+.k-case-meta strong {
+  color: var(--dark);
+  font-weight: 600;
+}
+
+.k-case-note {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 4px 0 10px;
+}
+
+.k-cases .k-muted,
+.k-case-actions .k-muted {
+  font-size: 13px;
+}
+
+.k-cases p,
+.k-case-actions p {
+  margin: 0 0 8px;
+}
+
+/* ── Inline rows: control + action on one line ─────────────────────────── */
+
+.k-case-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+  font-size: 13px;
+}
+
+.k-case-inline > label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dark);
+}
+
+/* The global field rule makes every select/input 100% wide, which pushed
+   the action button onto its own line under a full-width select. */
+.k-case-inline > .k-input,
+.k-case-inline > select,
+.k-case-inline > input {
+  width: auto;
+  flex: 1 1 220px;
+  max-width: 380px;
+  min-width: 0;
+}
+
+/* ── Fields: label above control ───────────────────────────────────────── */
+
+.k-case-new {
+  text-align: left;
+}
+
+.k-case-new-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 16px;
+  margin: 0 0 8px;
+}
+
+.k-case-new-row > label,
+.k-case-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--slate);
+  min-width: 180px;
+  flex: 1 1 180px;
+}
+
+.k-case-new-row > label > .k-input,
+.k-case-field .k-input {
+  font-size: 13px;
+}
+
+/* A one-line create form (Case types): fields + button on one baseline. */
+.k-case-form-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+.k-case-form-inline .k-case-field {
+  flex: 0 1 auto;
+}
+
+.k-case-form-inline .k-case-field-grow {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+/* Inline rows and the one-line form: field and button share one height,
+   so a small button does not sit half-way down a tall field. */
+.k-case-inline > .k-input,
+.k-case-inline > select,
+.k-case-inline > input,
+.k-case-form-inline .k-input {
+  height: 36px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.k-case-inline > .k-btn,
+.k-case-form-inline > .k-btn {
+  height: 36px;
+  padding-left: 14px;
+  padding-right: 14px;
+}
+
+/* An input with a unit after it ("90 days"). */
+.k-case-suffix {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--dark);
+}
+
+.k-case-days,
+.k-case-suffix .k-input {
+  width: 88px;
+}
+
+.k-case-new-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* ── People pickers (checkbox lists) ───────────────────────────────────── */
+
+.k-case-people {
+  flex: 1 1 280px;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--mid);
+  border-radius: 8px;
+  padding: 10px 12px 8px;
+  font-size: 13px;
+}
+
+.k-case-people legend {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dark);
+}
+
+.k-case-people > .k-input {
+  font-size: 13px;
+  padding: 7px 10px;
+}
+
+.k-case-people-list {
+  max-height: 200px;
+  overflow-y: auto;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  text-align: left;
+}
+
+/* Checkbox at the left, name right beside it, one row per person. */
+.k-case-person {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 6px 4px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--dark);
+  text-align: left;
+  cursor: pointer;
+}
+
+.k-case-person:hover {
+  background: var(--off-white);
+}
+
+.k-case-person .k-muted {
+  font-size: 12px;
+}
+
+/* Inside a table cell (Case types → Edit roles) the list sits flush. */
+td .k-case-people-list {
+  margin-top: 0;
+  max-height: 220px;
+}
+
+/* ── Tables ────────────────────────────────────────────────────────────── */
+
+/* A table inside a case card: flush with the card, no second border. */
+.k-case-card > .k-table {
+  margin: 4px 0 8px;
+}
+
+.k-cases .k-table th {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--k-text-muted, var(--slate));
+  text-align: left;
+  white-space: nowrap;
+}
+
+.k-cases .k-table td {
+  vertical-align: middle;
+}
+
+/* Edit-in-place rows put a checkbox list in a cell: align the row's other
+   cells to the top so they don't float in the middle of a tall row. */
+.k-cases .k-table tr.is-editing td {
+  vertical-align: top;
+}
+
+.k-cases .k-admin-rowactions {
+  justify-content: flex-end;
+}
+
+.k-cases .k-table td.k-case-actions-cell {
+  white-space: nowrap;
+}
+
+/* Chips placed after text in a cell keep a little air. */
+.k-cases td .k-chip,
+.k-case-meta .k-chip {
+  margin-left: 6px;
+}
+
+.k-cases .k-mono {
+  font-size: 12px;
+}
+
+.k-case-link {
+  color: var(--blue);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.k-case-link:hover {
+  text-decoration: underline;
+}
+
+/* The custodian row whose actions are open below the table. */
+.k-cases .k-table tr.is-selected td {
+  background: #eff6ff;
+}
+
+/* Header subtitle: the state chip sits on the text line. */
+.k-cases .k-admin-sub .k-chip {
+  vertical-align: middle;
+}
+
+/* ── Document search hits ──────────────────────────────────────────────── */
+
+.k-case-hits {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--light);
+  border-radius: 8px;
+}
+
+.k-case-hits > li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.k-case-hits > li + li {
+  border-top: 1px solid var(--light);
+}
+
+.k-case-hit-name {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ── Phone ─────────────────────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  .k-cases .k-case-card,
+  .k-case-actions {
+    padding: 14px;
+  }
+  .k-case-inline > .k-input,
+  .k-case-inline > select,
+  .k-case-inline > input {
+    max-width: none;
+    flex-basis: 100%;
+  }
+  .k-case-form-inline .k-case-field-grow {
+    max-width: none;
+  }
+}
+
+/* ── WP-AC5F-1: organisation name, first run, Admin → Organisation ─────── */
+
+.k-side-org {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--k-text-xs, 11px);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--k-text-muted, #64748b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+.k-login-org {
+  margin: 2px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.85);
+  text-align: center;
+}
+
+.k-setup {
+  max-width: 920px;
+}
+
+.k-setup-card {
+  padding: 24px;
+  margin: 0 0 16px;
+}
+
+.k-setup-card .k-heading {
+  margin: 16px 0 8px;
+}
+
+.k-setup-card .k-heading:first-child {
+  margin-top: 0;
+}
+
+.k-setup-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+  counter-reset: none;
+}
+
+.k-setup-steps li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* the connector between steps */
+.k-setup-steps li + li::before {
+  content: "";
+  width: 20px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--k-border, #e2e8f0);
+}
+
+.k-setup-steps li.is-done + li::before {
+  background: var(--k-blue, #2563eb);
+}
+
+.k-setup-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--k-border, #e2e8f0);
+  background: var(--k-surface, #fff);
+  font: inherit;
+  font-size: 13px;
+  color: var(--k-text-muted, #64748b);
+}
+
+button.k-setup-step {
+  cursor: pointer;
+}
+
+button.k-setup-step:hover {
+  border-color: var(--k-blue, #2563eb);
+}
+
+.k-setup-step-n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--k-surface-sunken, #f1f5f9);
+  color: var(--k-text-muted, #64748b);
+}
+
+.k-setup-steps li.is-current .k-setup-step {
+  border-color: var(--k-blue, #2563eb);
+  color: var(--k-blue, #2563eb);
+  font-weight: 600;
+}
+
+.k-setup-steps li.is-current .k-setup-step-n,
+.k-setup-steps li.is-done .k-setup-step-n {
+  background: var(--k-blue, #2563eb);
+  color: #fff;
+}
+
+.k-setup-steps li.is-done .k-setup-step {
+  color: var(--k-text, #0f172a);
+}
+
+.k-setup-progress {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--k-text-muted, #64748b);
+}
+
+.k-setup-progress strong {
+  color: var(--k-text, #0f172a);
+}
+
+.k-setup-pack.is-selected strong::after {
+  content: "  ✓ Selected";
+  color: var(--k-blue, #2563eb);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  /* on a phone the labels would wrap into a tall stack: numbers only, the
+     progress line names the step */
+  .k-setup-steps li + li::before {
+    width: 10px;
+  }
+  .k-setup-step {
+    padding: 4px;
+    font-size: 0;
+  }
+  .k-setup-step-n {
+    font-size: 12px;
+  }
+}
+
+.k-setup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 480px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.k-setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.k-setup-packs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.k-setup-pack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  text-align: left;
+  padding: 16px;
+  border: 1px solid var(--k-border, #e2e8f0);
+  border-radius: 10px;
+  background: var(--k-surface, #fff);
+  color: var(--k-text, #0f172a);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.k-setup-pack:hover,
+.k-setup-pack.is-selected {
+  border-color: var(--k-blue, #2563eb);
+  box-shadow: 0 0 0 1px var(--k-blue, #2563eb);
+}
+
+.k-setup-pack span {
+  font-size: 13px;
+  color: var(--k-text-muted, #64748b);
+}
+
+.k-setup-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.k-setup-row {
+  display: grid;
+  grid-template-columns: minmax(0, 280px) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.k-setup-role {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+}
+
+.k-setup-role > .k-muted {
+  margin-left: 24px;
+  font-size: 13px;
+}
+
+.k-setup-summary,
+.k-setup-log {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.k-setup-log li.is-ok > span:first-child {
+  color: var(--k-green, #15803d);
+}
+
+.k-setup-log li.is-bad > span:first-child {
+  color: var(--k-red, #b91c1c);
+}
+
+@media (max-width: 640px) {
+  .k-setup-card {
+    padding: 16px;
+  }
+  .k-setup-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.k-setup-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.k-side-brand .k-side-org {
+  display: inline-block;
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--k-border, #e2e8f0);
+  vertical-align: middle;
+}
+
+@media (max-width: 640px) {
+  /* The brand row has no room for it on a phone; the sign-in page shows it. */
+  .k-side-brand .k-side-org {
+    display: none;
+  }
+}
+
+.k-setup-card p + .k-setup-field {
+  margin-top: 12px;
+}
+
+/* Plain-language help on the set-up and admin screens (components/help). */
+.k-help {
+  margin: 0 0 16px;
+  border: 1px solid var(--k-border-subtle, #e2e8f0);
+  border-left: 3px solid var(--k-info, #2563eb);
+  border-radius: 8px;
+  background: var(--k-info-bg, #eef4fd);
+  color: var(--k-text, #0f172a);
+  max-width: 920px;
+}
+
+.k-help > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  list-style: none;
+}
+
+.k-help > summary::-webkit-details-marker {
+  display: none;
+}
+
+.k-help > summary::after {
+  content: "Show";
+  margin-left: auto;
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--k-info, #2563eb);
+}
+
+.k-help[open] > summary::after {
+  content: "Hide";
+}
+
+.k-help-q {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--k-info, #2563eb);
+  color: var(--k-text-inverse, #fff);
+  font-size: 12px;
+}
+
+.k-help-body {
+  padding: 0 14px 12px 42px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.k-help-body p {
+  margin: 0 0 6px;
+}
+
+.k-help-points,
+.k-help-examples {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.k-help-points li,
+.k-help-examples li {
+  margin: 2px 0;
+}
+
+.k-help-ex-title {
+  font-weight: 600;
+  margin-top: 8px !important;
+}
+
+/* one-line explanations under the wizard's section headings */
+.k-setup-hint {
+  margin: -4px 0 8px;
+  font-size: 13px;
+  color: var(--k-text-muted, #64748b);
+  max-width: 760px;
+}
+
+.k-setup-hint em {
+  font-style: normal;
+  color: var(--k-text, #0f172a);
+}
+
+@media (max-width: 640px) {
+  .k-help-body {
+    padding-left: 14px;
+  }
+}
+
+.k-help-inline {
+  margin: 0 0 10px;
+}
+
+.k-help-inline > summary {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.k-setup-sees {
+  display: block;
+  font-size: 12px;
+  color: var(--k-text-muted, #64748b);
+  margin-left: 28px;
+}
+
+.k-setup-steps li.is-skipped .k-setup-step {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* two panels side by side on wide screens (Groups & Permissions) */
+.k-help-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0 16px;
+  align-items: start;
+}
+
+@media (min-width: 1200px) {
+  .k-help-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .k-help-row .k-help {
+    max-width: none;
+  }
+}

@@ -1,0 +1,151 @@
+{
+  "id": "hr",
+  "name": "HR / payroll bureau",
+  "description": "Internal and Confidential levels, HR, payroll and finance labels, HR managers who open confidential files, and an HR records lead as custodian.",
+  "restricted_cases": true,
+  "levels": [
+    {
+      "code": "UNCLASSIFIED",
+      "display_label": "Internal",
+      "hidden": false
+    },
+    {
+      "code": "PROTECTED_A",
+      "display_label": "Confidential",
+      "hidden": false
+    },
+    {
+      "code": "PROTECTED_B",
+      "display_label": "Protected B",
+      "hidden": true
+    },
+    {
+      "code": "PROTECTED_C",
+      "display_label": "Protected C",
+      "hidden": true
+    }
+  ],
+  "labels": [
+    {
+      "key": "hr",
+      "label": "HR",
+      "visibility": "open"
+    },
+    {
+      "key": "payroll",
+      "label": "Payroll",
+      "visibility": "open"
+    },
+    {
+      "key": "finance",
+      "label": "Finance",
+      "visibility": "open"
+    }
+  ],
+  "roles": [
+    {
+      "name": "HR Generalist",
+      "description": "Day-to-day HR work.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A"
+      ],
+      "labels": [
+        "hr"
+      ],
+      "permissions": [
+        "query.run",
+        "query.history.view",
+        "query.feedback",
+        "source.view",
+        "source.upload",
+        "prompt.use"
+      ]
+    },
+    {
+      "name": "HR Manager",
+      "description": "Leads HR; may open confidential files.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A"
+      ],
+      "labels": [
+        "hr",
+        "payroll"
+      ],
+      "permissions": [
+        "query.run",
+        "query.history.view",
+        "query.feedback",
+        "source.view",
+        "source.upload",
+        "prompt.use",
+        "prompt.create.personal",
+        "agent.run",
+        "documents.compartment",
+        "documents.legalhold",
+        "classification.downgrade",
+        "cases.create"
+      ]
+    },
+    {
+      "name": "Payroll Clerk",
+      "description": "Payroll runs and queries.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A"
+      ],
+      "labels": [
+        "payroll",
+        "finance"
+      ],
+      "permissions": [
+        "query.run",
+        "query.history.view",
+        "query.feedback",
+        "source.view",
+        "source.upload",
+        "prompt.use"
+      ]
+    },
+    {
+      "name": "HR Records Lead",
+      "description": "Custodian of confidential files: sees their codes and the people on them, never their documents.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A"
+      ],
+      "labels": [],
+      "permissions": [
+        "source.view",
+        "documents.legalhold",
+        "documents.govern",
+        "cases.custodian"
+      ]
+    }
+  ],
+  "case_types": [
+    {
+      "name": "Workplace investigation",
+      "review_interval_days": 90,
+      "roles": [
+        "HR Manager"
+      ]
+    },
+    {
+      "name": "Accommodation",
+      "review_interval_days": 180,
+      "roles": [
+        "HR Manager"
+      ]
+    },
+    {
+      "name": "Grievance",
+      "review_interval_days": 90,
+      "roles": [
+        "HR Manager"
+      ]
+    }
+  ],
+  "custodian_role": "HR Records Lead"
+}

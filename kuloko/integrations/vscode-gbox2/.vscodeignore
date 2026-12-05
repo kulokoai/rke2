@@ -1,0 +1,8 @@
+src/**
+tsconfig.json
+**/.git
+**/.DS_Store
+**/*.map
+node_modules/@vscode/**
+node_modules/typescript/**
+node_modules/@types/**

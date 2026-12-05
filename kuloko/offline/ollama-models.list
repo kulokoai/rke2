@@ -1,0 +1,11 @@
+# Ollama models pulled by auto/21-job-ollama-pull.yaml (main GPU ollama)
+# Tags pin quantization explicitly (see NOTES.md § AI Models).
+qwen2.5:14b-instruct-q4_K_M
+phi4:14b-q4_K_M
+qwen2.5-coder:14b-instruct-q5_K_M
+nomic-embed-text:137m-v1.5-fp16
+# Face descriptions (KULOKO_FACE_VISION_MODEL). Not part of the chat pull job.
+qwen3-vl:4b-instruct
+
+# Horizon CPU ollama-ingest (horizon/manifests/11-job-ollama-ingest-pull.yaml)
+# nomic-embed-text:137m-v1.5-fp16 is shared with main stack when both run on same blob store

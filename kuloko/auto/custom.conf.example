@@ -1,0 +1,410 @@
+# Site-specific RAG appliance overrides.
+#
+# Setup (on the Ubuntu deploy host, once):
+#   cp auto/custom.conf.example auto/custom.conf
+#   nano auto/custom.conf          # uncomment and edit lines you need
+#   ./auto/deploy.sh
+#
+# Rules:
+#   - KEY=value format (shell env syntax). Quotes optional.
+#   - Lines starting with # are ignored. Uncomment a line to activate it.
+#   - Values here override deploy.sh defaults.
+#   - Most keys are passed to pod env at deploy; query HTTP timeouts and ingest
+#     poll/rate limits are also applied into the Node-RED flow ConfigMap.
+#   - Command-line env still wins:  OLLAMA_NUM_PARALLEL=4 ./auto/deploy.sh
+#   - WARNING: auto/custom.conf is TRACKED in git, despite what this line used
+#     to claim. Anything written here is committed. Do not put secrets in it.
+#
+# After changing query/UI settings, redeploy so Node-RED env + UI image rebuild apply.
+
+
+# ── Storage ──────────────────────────────────────────────────────────────────
+
+# Host path for all persistent data (PVs, backups, rag-files). Default /mnt/data.
+# RAG_DATA_ROOT=/mnt/data
+
+# Minimum free GiB on the k3s/containerd disk before deploy aborts. Default 15.
+# MIN_FREE_GB=15
+
+
+# ── Ollama (GPU pod) ─────────────────────────────────────────────────────────
+
+# ── GPU card: uncomment ONE block on this server, then deploy ───────────────
+# This file is tracked and shared. Uncommenting a block overrides the profile
+# (this file is loaded first). Do that on the server you are deploying, and
+# do not commit the uncommented lines, or the other server inherits them.
+# Ingest and Node-RED sizing stay in the profile, so still pass RAG_PROFILE.
+#
+#   RAG_PROFILE=gpu-16gb ./auto/deploy.sh
+#   RAG_PROFILE=gpu-24gb ./auto/deploy.sh
+#
+# Both cards: 2 slots, ctx pool 32768 (16384 each), q8_0 KV, 32000-char passages.
+# The 24 GB card does not get a longer window. Its extra VRAM is the 19.4 GB
+# of Qwen3.8-27B weights. Docling and face detection stay on the GPU.
+#
+# --- 16 GB card (Qwen3-14B Q4). Uncomment this block only. ---
+# OLLAMA_CHAT_MODEL_GENERAL=qwen3:14b
+# LLAMA_CHAT_GGUF=Qwen3-14B-Q4_K_M.gguf
+# LLAMA_CHAT_GGUF_URL=https://huggingface.co/ggml-org/Qwen3-14B-GGUF/resolve/main/Qwen3-14B-Q4_K_M.gguf
+# LLAMA_CHAT_GGUF_MIN_BYTES=8500000000
+# OLLAMA_NUM_PARALLEL=2
+# OLLAMA_NUM_CTX=32768
+# LLAMA_PARALLEL=2
+# LLAMA_CTX=32768
+# LLAMA_CACHE_TYPE_K=q8_0
+# LLAMA_CACHE_TYPE_V=q8_0
+# QUERY_MAX_CTX_CHARS=32000
+# KULOKO_HANDOFF_CTX_CHAR_CAP=32000
+#
+# --- 24 GB card (Qwen3.8-27B Q4). Uncomment this block only. ---
+# OLLAMA_CHAT_MODEL_GENERAL=qwen3.8:27b-q4_K_M
+# LLAMA_CHAT_GGUF=Qwen3.8-27B-Q4_K_M.gguf
+# LLAMA_CHAT_GGUF_URL=https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/resolve/main/Qwen3.8-27B-Q4_K_M.gguf
+# LLAMA_CHAT_GGUF_MIN_BYTES=18000000000
+# OLLAMA_NUM_PARALLEL=2
+# OLLAMA_NUM_CTX=32768
+# LLAMA_PARALLEL=2
+# LLAMA_CTX=32768
+# LLAMA_CACHE_TYPE_K=q8_0
+# LLAMA_CACHE_TYPE_V=q8_0
+# QUERY_MAX_CTX_CHARS=32000
+# KULOKO_HANDOFF_CTX_CHAR_CAP=32000
+
+# Max queued /api/generate and /api/embed requests before Ollama returns 503.
+# Default 1024.
+# OLLAMA_MAX_QUEUE=1024
+
+# How long idle models stay loaded in VRAM (e.g. 30m, -1 forever). Default 30m.
+# OLLAMA_KEEP_ALIVE=30m
+
+
+# ── Query / generation (Node-RED → Ollama) ───────────────────────────────────
+
+# Context pool is set in the GPU block above (LLAMA_CTX=32768, two slots).
+# OLLAMA_NUM_CTX=32768
+
+# Max output tokens for general chat (qwen 14B). Default 200.
+# QUERY_NUM_PREDICT=200
+# Max completion tokens for list/table queries (detected by intent, not by topic).
+# QUERY_NUM_PREDICT_LIST=400
+# Max completion tokens for dashboard JSON generation.
+# QUERY_NUM_PREDICT_DASHBOARD=512
+# Max completion tokens for pie/bar chart dashboard requests.
+# QUERY_NUM_PREDICT_DASHBOARD_CHART=1200
+
+# Max output tokens for code chat (deepseek-coder-v2). Default 1024.
+# QUERY_NUM_PREDICT_CODE=1024
+
+# Passage cap is set in the GPU block above (32000). The API trim is
+# KULOKO_HANDOFF_CTX_CHAR_CAP, in that same block.
+# QUERY_MAX_CTX_CHARS=32000
+
+# Max chunks taken from any single source file in the prompt. Default 4.
+# QUERY_MAX_PER_SOURCE=4
+
+# Sampling temperature (0 = deterministic, higher = more varied). Defaults 0.1 / 0.2.
+# QUERY_TEMPERATURE=0.1
+# QUERY_TEMPERATURE_CODE=0.2
+
+# Qdrant vector search candidate count (top-k) before RRF merge and reranking. Default 30.
+# QDRANT_TOP_K=60
+
+# Min cosine score from the vector (not keyword) search leg required before calling
+# the chat LLM. Hybrid search merges vector + keyword hits; this gate looks only at
+# vector-leg scores on merged results. Keyword-only matches (OR on common words like
+# "velocity", "african") have no vector score and are treated as below threshold.
+#
+# Impact:
+#   Lower (e.g. 0.30) — more queries reach the chat model; weaker retrieval still
+#     runs generate (more VRAM/time, but catches borderline relevant docs).
+#   Default 0.35 — blocks obvious junk; some off-topic queries with moderate vector
+#     similarity may still call the LLM and answer "Not found in provided context"
+#     with a source list.
+#   Higher (e.g. 0.45–0.50) — stricter; gag or vague queries return instantly
+#     "No matching documents." without calling Ollama. Raise if chat feels slow or
+#     you see irrelevant Sources: lines on questions with no real corpus match.
+# QUERY_MIN_VECTOR_SCORE=0.35
+
+# Keyword leg of hybrid search: minimum distinct query tokens that must all match
+# payload.text (AND filter). Default 2. Replaces the old OR-only keyword leg that
+# matched junk on a single common word. Set to 1 to require only one token hit.
+# QUERY_KEYWORD_MIN_MATCHES=2
+
+# Hybrid dense (Ollama) + sparse BM25 (CPU sparse-embed sidecar). Default 1 = on.
+# HYBRID_SPARSE_ENABLED=1
+# SPARSE_EMBED_URL=http://sparse-embed.rag.svc.cluster.local:8080
+# SPARSE_EMBED_MODEL=Qdrant/bm25
+
+
+# ── Chat history (follow-up questions) ───────────────────────────────────────
+
+# Prior turns sent with each /query. Node-RED re-sanitizes server-side; UI limits
+# are baked into the Docker image at build — change both sides together.
+# CHAT_HISTORY_MAX_MESSAGES=6
+# CHAT_HISTORY_MAX_CHARS_PER_MSG=800
+# CHAT_HISTORY_TOTAL_CHARS=2400
+# NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES=6
+# NEXT_PUBLIC_CHAT_HISTORY_USER_CHARS=500
+# NEXT_PUBLIC_CHAT_HISTORY_ASSISTANT_CHARS=700
+# NEXT_PUBLIC_CHAT_HISTORY_TOTAL_CHARS=2400
+
+
+# ── Node-RED runtime ─────────────────────────────────────────────────────────
+
+# JavaScript heap for large flows.json + ingest backlogs (MiB). Default 11264.
+# NODE_RED_HEAP_MB=11264
+
+
+# ── Ingest throughput ──────────────────────────────────────────────────────
+
+# General document queue (pending/): poll interval seconds. Default 1.
+# GENERAL_INGEST_POLL_SEC=1
+
+# Max new general files started per second. Default 400.
+# GENERAL_INGEST_FILES_PER_SEC=400
+
+# Max embed chunks per second (general). Default 400.
+# GENERAL_INGEST_CHUNKS_PER_SEC=400
+
+# Code queue (pending-code/): poll interval seconds. Default 5.
+# CODE_INGEST_POLL_SEC=5
+
+# Max new code files per second. Default 10.
+# CODE_INGEST_FILES_PER_SEC=10
+
+# Max code embed chunks per second. Default 40.
+# CODE_INGEST_CHUNKS_PER_SEC=40
+
+# Max files in the ingest pipeline at once. Lower if Node-RED OOMs. Default 192.
+# INGEST_MAX_INFLIGHT=192
+
+# Chunks batched per Ollama /api/embed call. Lower if Ollama returns 503. Default 128.
+# INGEST_EMBED_BATCH=128
+
+# Seconds to hold a partial embed batch before flushing. Default 0.25.
+# INGEST_EMBED_BATCH_INTERVAL_SEC=0.25
+
+# Ollama embed resilience: retries per batch, then split in half, then requeue file to pending/.
+# INGEST_EMBED_MAX_RETRIES=5
+# INGEST_EMBED_MAX_SPLITS=4
+
+# Max files started per pending/ poll cycle. Default 400.
+# INGEST_MAX_FILES_PER_POLL=400
+
+# Skip re-queuing the same file path within this many seconds. Default 300.
+# INGEST_DEDUPE_TTL_SEC=300
+
+
+# ── Docling (PDF conversion) ─────────────────────────────────────────────────
+
+# Async status poll interval (seconds). Default 0.5.
+# DOCLING_POLL_SEC=0.5
+
+# Parallel workers on the GPU Docling pod. Default 8.
+# DOCLING_NUM_WORKERS=8
+
+# Parallel workers on the CPU Docling replica. Default 8.
+# DOCLING_CPU_NUM_WORKERS=8
+
+# Percent of fast text-extraction passes routed to the CPU replica (0–100).
+# OCR retries always use the GPU pod. Default 50. Set 0 to disable CPU routing.
+# DOCLING_CPU_SHARE=50
+
+# Two-pass PDF ingest: fast do_ocr=false first, OCR retry if extract is thin. Default 1.
+# DOCLING_TWO_PASS_OCR=1
+
+# On fast pass, retry with OCR if extracted text is shorter than this. Default 80.
+# DOCLING_OCR_RETRY_MIN_CHARS=80
+
+# Accept video uploads (web and Prep). Default false. QA sets this true, then redeploys.
+# KULOKO_VIDEO_INGEST_ENABLED=false
+# Also index the faces seen in videos, and found in images uploaded as
+# documents, into the face store (WP-V5). Per agency, after its own privacy
+# impact assessment. Default false.
+# KULOKO_VIDEO_FACE_INDEX=false
+
+# Max size of Prep's video Docling JSON (bytes). Larger → accepted-fallback;
+# the appliance prepares the video itself. Default 2147483648 (2 GiB).
+# KULOKO_VIDEO_MAX_EXTRACTION_BYTES=2147483648
+
+# Prep classification token lifetime (seconds). Issued before workstation
+# Docling/Whisper; submit must happen before this expires. Default 900 (15 min).
+# Raise for long local video prep (e.g. 7200 = 2 hours). Redeploy applies it.
+# KULOKO_PREP_TOKEN_TTL_SECONDS=900
+
+
+# ── PDF upload splitting ─────────────────────────────────────────────────────
+
+# When to split large PDFs on upload: conditional | always | never. Default conditional.
+# PDF_PAGE_SPLIT=conditional
+
+# Split PDFs with at least this many pages (conditional mode). Default 80.
+# PDF_SPLIT_MIN_PAGES=80
+
+# Split PDFs larger than this many MiB (0 = ignore size). Default 0.
+# PDF_SPLIT_MAX_MB=0
+
+
+# ── Nightly maintenance ──────────────────────────────────────────────────────
+
+# Where Qdrant snapshots and the kuloko-db pg_dump are written (plus a legacy
+# db.sqlite copy if a pre-kuloko-api install still has one on disk).
+# deploy.sh creates this directory and installs cron (03:15 backup, 03:45
+# retention). Timestamped subdirs: /mnt/backup/YYYYMMDD-HHMMSS/
+# Cron logs: /mnt/backup/backup.log and /mnt/backup/retention.log
+# Prefer a separate mount or disk from RAG_DATA_ROOT (/mnt/data) when possible.
+# Default /mnt/backup.
+# BACKUP_ROOT=/mnt/backup
+
+# Days to keep timestamped backup dirs under BACKUP_ROOT (older dirs pruned).
+# Default 7.
+# BACKUP_KEEP_DAYS=7
+
+# NO EFFECT TODAY. auto/retention.sh prunes AuditEvent / IngestionEvent from the
+# rag-ui SQLite DB, which WP6 retired — the file no longer exists, so the nightly
+# job exits immediately. The Postgres `ingestion_events` table it replaced has no
+# retention at all. Tracked in the port backlog; needs its own WP.
+# RETENTION_DAYS=90
+
+
+# ── Optional stack features ──────────────────────────────────────────────────
+
+# Deploy Prometheus + Grafana (auto/40-monitoring.yaml). Default true.
+# ENABLE_MONITORING=true
+
+# Deploy git pull + apply CronJob (auto/31-gitops.yaml). Default false.
+# ENABLE_GITOPS=false
+
+# Skip Ollama model pull job on deploy (models already on disk). Default unset.
+# OLLAMA_SKIP_MODEL_PULL=1
+
+
+# ── Ollama model tags ────────────────────────────────────────────────────────
+
+# Embedding model for ingest + /query vector search. Must match a pulled Ollama tag.
+# OLLAMA_EMBED_MODEL=nomic-embed-text:137m-v1.5-fp16
+
+# General chat models. Deploy pulls both; the UI lets users choose per query.
+# Qwen remains the default selected model.
+# OLLAMA_CHAT_MODEL_GENERAL=qwen2.5:14b-instruct-q4_K_M
+# OLLAMA_CHAT_MODEL_PHI4=phi4:14b-q4_K_M
+
+# Code chat model. Used when vector_store=code.
+# OLLAMA_CHAT_MODEL_CODE=qwen2.5-coder:14b-instruct-q5_K_M
+
+# Standalone JPG/JPEG/PNG visual descriptions (not just OCR). Default enabled.
+# Deploy pulls this local vision model and verifies a JPEG description.
+# With OLLAMA_SKIP_MODEL_PULL=1, pre-seed the model before deploying.
+# IMAGE_INGEST_ENABLED=1
+# IMAGE_VISION_MODEL=qwen3-vl:4b-instruct
+
+
+# ── Document chunking (Docling → Qdrant) ─────────────────────────────────────
+
+# Target chunk size in characters for PDF/markdown ingest. Default 2400.
+# INGEST_CHUNK_MAX_CHARS=2400
+
+# Overlap between consecutive document chunks. Default 200.
+# INGEST_CHUNK_OVERLAP_CHARS=200
+
+# Docs at or below this size get dual indexing (full doc + fragments). Default 8000.
+# INGEST_CHUNK_DUAL_MAX_CHARS=8000
+
+
+# ── Code file chunking (pending-code/) ───────────────────────────────────────
+
+# Max characters per code chunk. Default 3000.
+# INGEST_CODE_CHUNK_MAX_CHARS=3000
+
+# Overlap between code chunks. Default 400.
+# INGEST_CODE_CHUNK_OVERLAP_CHARS=400
+
+# Small code files at or below this size get dual indexing. Default 12000.
+# INGEST_CODE_CHUNK_DUAL_MAX_CHARS=12000
+
+# Truncate each chunk before Ollama /api/embed (nomic limit ~8192 tokens). Default 6000.
+# INGEST_EMBED_MAX_CHARS=6000
+
+
+# ── /query HTTP timeouts (milliseconds) ──────────────────────────────────────
+
+# Ollama embed step timeout. Default 180000 (3 min).
+# QUERY_TIMEOUT_EMBED_MS=180000
+
+# Qdrant vector search timeout. Default 60000 (1 min).
+# QUERY_TIMEOUT_QDRANT_MS=60000
+
+# Ollama generate step timeout. Default 600000 (10 min).
+# QUERY_TIMEOUT_GENERATE_MS=600000
+
+
+# ── Sign-in / control plane (kuloko-api) ─────────────────────────────────────
+#
+# The UI signs users in through kuloko-api (auth, RBAC, audit). deploy.sh creates the
+# FIRST administrator exactly once, when no administrator exists yet:
+#   - KULOKO_ADMIN_PASSWORD unset: a random one-time password is printed ONCE in the
+#     deploy output. Copy it then; it cannot be shown again.
+#   - KULOKO_ADMIN_PASSWORD set (min 12 chars): that value is used instead and never printed.
+# Either way the first login forces a password change (and offers TOTP enrolment).
+# Re-running deploy.sh never resets an existing administrator's password. To recover a
+# lost admin password see docs/Kuloko_Emergency_Admin_Access_Procedure.md.
+#
+# First administrator account name. Default admin.
+# KULOKO_ADMIN_USERNAME=admin
+#
+# First administrator password (min 12 chars). Only used if no admin exists yet.
+# KULOKO_ADMIN_PASSWORD=change-me-at-least-12-chars
+#
+# Skip the CPU re-ranker sidecar (retrieval falls back to the first-stage order). Default 1.
+# RERANKER_ENABLED=1
+#
+# Re-stamp the control-plane database's Alembic revision when it records a revision
+# this code does not ship (migrations applied from a working tree that had revisions
+# which were never committed). deploy.sh REFUSES by default and prints what to check,
+# because re-stamping is only correct when the schema already matches the code's head.
+# Set 1 only after confirming that, then remove it again. Default 0.
+# KULOKO_MIGRATE_RECONCILE=0
+
+
+# ── CXO UI (rag-ui pod) ──────────────────────────────────────────────────────
+
+# Kubernetes memory limit for the Next.js pod. Default 2Gi.
+# RAG_UI_MEMORY_LIMIT=2Gi
+
+# Kubernetes memory request. Default 512Mi.
+# RAG_UI_MEMORY_REQUEST=512Mi
+
+# Kubernetes CPU limit. Default 1.
+# RAG_UI_CPU_LIMIT=1
+
+# Kubernetes CPU request. Default 250m.
+# RAG_UI_CPU_REQUEST=250m
+
+# Node.js heap inside rag-ui (MiB). Default 1536. Raise for large upload batches.
+# RAG_UI_HEAP_MB=1536
+
+# ── Grafana ──────────────────────────────────────────────────────────────────
+
+# Admin login password (username stays admin). Default admin — change in production.
+# GRAFANA_ADMIN_PASSWORD=admin
+
+
+# ── External read-only SQL (Phase D-δ rails, optional) ───────────────────────
+#
+# Off by default. When enabled, kuloko-api can NL→SQL against a separate
+# Postgres (not kuloko-db) as a SELECT-only role. Password must be seeded into
+# kuloko-secrets once via the deploy env — never commit it here:
+#   KULOKO_STRUCTURED_DB_PASSWORD=... ./auto/deploy.sh
+#
+# KULOKO_STRUCTURED_DB_ENABLED=false
+# KULOKO_STRUCTURED_DB_HOST=192.168.50.190
+# KULOKO_STRUCTURED_DB_PORT=5432
+# KULOKO_STRUCTURED_DB_NAME=appdb
+# KULOKO_STRUCTURED_DB_USER=reader
+# KULOKO_STRUCTURED_DB_ALLOWED_TABLES=customers,employees,products,orders,order_items,invoices,payments
+# KULOKO_STRUCTURED_DB_MAX_ROWS=500
+# KULOKO_STRUCTURED_DB_TIMEOUT_SECONDS=30
+# Prefer a small tag for NL→SQL — 14B Ask has OOM-killed Ollama (16Gi cgroup).
+# NL→SQL Ask model (defaults to OLLAMA_CHAT_MODEL_CODE / catalog code model).
+# Do not point this at the vision tag unless that model is installed for Ask.
+# KULOKO_STRUCTURED_DB_LLM_MODEL=qwen2.5-coder:14b-instruct-q5_K_M

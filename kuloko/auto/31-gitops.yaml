@@ -1,0 +1,66 @@
+###############################################
+# GitOps — auto-apply manifests from git
+# Runs every 2 minutes; pulls repo, applies auto/,
+# updates node-red-flows ConfigMap from appliance/ragtiny.json,
+# and restarts Node-RED if the flows changed.
+###############################################
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gitops-deployer
+  namespace: rag
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: gitops-deployer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: gitops-deployer
+    namespace: rag
+
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: gitops-apply
+  namespace: rag
+spec:
+  schedule: "*/2 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: gitops-deployer
+          restartPolicy: OnFailure
+          containers:
+            - name: apply
+              image: alpine/k8s:1.31.4
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  apk add --no-cache git
+                  git clone --depth=1 https://dev.azure.com/synciant-dr/Kuloko/_git/box /tmp/azurerag
+                  kubectl apply -f /tmp/azurerag/auto/ || true
+
+                  # Update node-red-flows ConfigMap from appliance/ragtiny.json.
+                  # Capture checksums before and after to detect changes.
+                  OLD_SUM=$(kubectl -n rag get configmap node-red-flows -o jsonpath='{.data.flows\.json}' 2>/dev/null | md5sum | awk '{print $1}')
+                  kubectl -n rag delete configmap node-red-flows --ignore-not-found
+                  kubectl -n rag create configmap node-red-flows \
+                    --from-file=flows.json=/tmp/azurerag/appliance/ragtiny.json
+                  NEW_SUM=$(kubectl -n rag get configmap node-red-flows -o jsonpath='{.data.flows\.json}' 2>/dev/null | md5sum | awk '{print $1}')
+
+                  if [ "$OLD_SUM" != "$NEW_SUM" ]; then
+                    echo "node-red-flows ConfigMap changed, restarting Node-RED..."
+                    kubectl -n rag rollout restart deploy/node-red || true
+                  fi

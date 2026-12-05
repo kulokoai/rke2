@@ -1,0 +1,31 @@
+# Creates the per-classification collections (rag-unclassified, rag-protected-a/b/c)
+# with the same vector params as rag-docs. Idempotent: 409 (exists) is success.
+#
+# The script is NOT duplicated here: auto/deploy.sh creates the ConfigMap
+# `qdrant-classified-init` from compose/init/qdrant-classified-init.sh (single
+# source of truth shared with the Compose deployment).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: qdrant-classified-init
+  namespace: rag
+spec:
+  backoffLimit: 5
+  template:
+    metadata:
+      labels:
+        app: qdrant-classified-init
+    spec:
+      containers:
+        - name: qdrant-classified-init
+          image: curlimages/curl:latest
+          command: ["/bin/sh", "/init/qdrant-classified-init.sh"]
+          volumeMounts:
+            - name: init
+              mountPath: /init
+      volumes:
+        - name: init
+          configMap:
+            name: qdrant-classified-init
+            defaultMode: 0555
+      restartPolicy: OnFailure

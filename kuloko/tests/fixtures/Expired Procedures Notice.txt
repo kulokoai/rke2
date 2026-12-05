@@ -1,0 +1,19 @@
+NORTH VALLEY REGIONAL POLICE SERVICE — PROCEDURES NOTICE (SUPERSEDED)
+
+This notice describes the legacy radio relay procedure used during the 2024
+communications interoperability trial. It is retained for reference only and
+is governed with an expiry date in the past: it is the retrieval-eval
+harness's permanent EXPIRED-document fixture (Phase A / WPA-3,
+docs/phaseA-freshness-plan.md D3).
+
+Relay procedure (superseded): units switching from channel 3 to the mutual
+aid talkgroup must authenticate with the amber falcon relay code. The amber
+falcon relay code is falcon-207. After authentication, units confirm with
+dispatch on the hour, every hour, until released from the talkgroup.
+
+This procedure was replaced in 2025 and must not be used operationally. The
+distinctive marker phrase (falcon-207) exists only in this document so the
+harness can prove, per the locked D3 acceptance: with the exclude-expired
+retrieval policy OFF (default) this document still answers questions and is
+badged red; with the policy ON it is honestly not found; and flipping the
+policy back restores it. Do not reuse the marker phrase elsewhere.

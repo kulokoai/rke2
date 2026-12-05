@@ -1,0 +1,157 @@
+/* UI gap audit (docs/Kuloko_UI_Gap_Audit_2026-10-04.md) — system area. */
+
+/* ── Appliance dashboard ─────────────────────────────────────────────────── */
+
+/* SYS-05: a tile number that leads to where it is fixed. Keeps the tile's
+   look; the underline on hover/focus says it is a link. */
+.gap-sys-metric-link {
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--k-radius-sm);
+}
+.gap-sys-metric-link:hover .k-dash__label,
+.gap-sys-metric-link:focus-visible .k-dash__label {
+  text-decoration: underline;
+}
+.k-dash__metric[data-tone="ok"] .gap-sys-metric-link .k-dash__value { color: var(--k-ok); }
+.k-dash__metric[data-tone="warn"] .gap-sys-metric-link .k-dash__value { color: var(--k-warn); }
+.k-dash__metric[data-tone="danger"] .gap-sys-metric-link .k-dash__value { color: var(--k-danger); }
+
+/* SYS-24 */
+.gap-sys-refresh {
+  margin-left: var(--k-space-2);
+  padding: 2px var(--k-space-2);
+  font-size: var(--k-text-xs);
+}
+
+/* SYS-04: one row per service — badge, name, and the "If red" sentence. */
+.gap-sys-health {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--k-space-2);
+}
+.gap-sys-health__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--k-space-2);
+}
+.gap-sys-health__name {
+  font-weight: var(--k-weight-medium);
+}
+.gap-sys-health__if {
+  flex-basis: 100%;
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+
+/* ── Models ──────────────────────────────────────────────────────────────── */
+
+/* SYS-10 (UX2 F25): the 10-column catalog scrolls inside its card instead of
+   pushing the page sideways. */
+.gap-sys-scroll {
+  overflow-x: auto;
+}
+
+.gap-sys-legend {
+  margin: var(--k-space-2) 0 0;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--k-border-subtle, var(--light));
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px var(--k-space-3);
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+.gap-sys-legend dt {
+  font-weight: var(--k-weight-medium);
+  color: var(--k-text);
+}
+.gap-sys-legend dd {
+  margin: 0;
+}
+
+.gap-sys-sub {
+  display: block;
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+
+.gap-sys-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+
+.gap-sys-warn {
+  color: var(--k-warn);
+  font-size: var(--k-text-xs);
+}
+
+.gap-sys-vis-editor {
+  margin-top: 2px;
+}
+.gap-sys-vis-editor label {
+  display: block;
+  padding: 2px;
+}
+
+.gap-sys-retired {
+  margin-top: var(--k-space-4);
+}
+
+/* ── App shell ───────────────────────────────────────────────────────────── */
+
+/* SYS-17: the dock's name tag also shows on keyboard focus, not only on the
+   pointer's hover position. */
+.k-os-dock-item:focus-within .k-os-dock-label {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}
+
+/* SYS-20: Home's "Your apps" row for accounts that can't chat. */
+.gap-sys-apps {
+  list-style: none;
+  margin: var(--k-space-3) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--k-space-3);
+}
+.gap-sys-app {
+  display: flex;
+  gap: var(--k-space-2);
+  align-items: flex-start;
+  padding: var(--k-space-3);
+  border-radius: var(--k-radius-md);
+  border: 1px solid var(--k-border-subtle);
+  background: var(--k-surface-raised);
+  color: var(--k-text);
+  text-decoration: none;
+}
+.gap-sys-app:hover,
+.gap-sys-app:focus-visible {
+  border-color: var(--k-border);
+}
+.gap-sys-app__text {
+  display: flex;
+  flex-direction: column;
+}
+.gap-sys-app__name {
+  font-weight: var(--k-weight-medium);
+}
+.gap-sys-app__purpose {
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+.gap-sys-home-heading {
+  font-size: var(--k-text-sm);
+  font-weight: var(--k-weight-medium);
+  margin: var(--k-space-4) 0 var(--k-space-2);
+}

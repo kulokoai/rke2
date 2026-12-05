@@ -1,0 +1,13 @@
+# The image builds from the repo root (auto/deploy.sh, compose). Send only the
+# files its COPY lines name; keep this in step with video-worker/Dockerfile.
+*
+!face-recognition/model_assets.py
+!windows-client/sidecar/kuloko_video.py
+!windows-client/sidecar/memory_video.py
+!windows-client/sidecar/ffmpeg_hwaccel.py
+!windows-client/sidecar/frame_captions.py
+!windows-client/sidecar/extraction_profile.py
+!windows-client/sidecar/serve_profile.py
+!windows-client/sidecar/failure_reason.py
+!windows-client/sidecar/compute.py
+!video-worker/server.py

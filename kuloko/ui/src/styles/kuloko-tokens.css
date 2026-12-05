@@ -1,0 +1,235 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   WP-UX6-β — THE token source. One file. Light and dark.
+
+   WHY THIS EXISTS
+   Before this file there were three competing sets of custom properties and
+   no scale of any kind:
+     · globals.css:15-33   shadcn --ui-* HSL triplets (consumed by tailwind)
+     · globals.css:7-14    an orphaned --bg/--panel/--text set
+     · kuloko-theme.css:93 the prototype palette (the real one)
+   ...with NO spacing scale, NO type scale, NO focus ring, and NO dark theme
+   despite `darkMode: ["class"]` in tailwind.config.ts and a stored
+   ThemePreference of "system" | "light" | "dark" that was never applied to
+   the DOM. `grep -c focus globals.css` returned 0 across 2,396 lines.
+
+   ARCHITECTURE — two layers, and the distinction is load-bearing:
+     RAW      the prototype's palette, verbatim from the wireframe :root.
+              Never consumed by a component. Renamed only by prefix.
+     SEMANTIC what components actually use: --k-surface, --k-text, --k-accent.
+              Dark mode re-maps THIS LAYER ONLY. That is what makes a theme
+              a 40-line block instead of a rewrite of every screen.
+
+   A component that reaches past the semantic layer to a raw value has made
+   itself untheme-able. Don't.
+
+   NO EXTERNAL REFERENCES. No CDN, no hosted font, no @import of a URL. The
+   appliance is air-gap-capable and this file must never be the thing that
+   breaks that.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── RAW palette — verbatim from Kuloko_UI_Prototype_v2_1.html :root ──── */
+  --k-navy:      #0D1F3C;
+  --k-blue:      #3A7BD5;
+  --k-gold:      #C9A227;
+  --k-off-white: #F4F6FA;
+  --k-white:     #FFFFFF;
+  --k-slate:     #4A5568;
+  --k-light:     #EEF1F7;
+  --k-mid:       #CBD5E0;
+  --k-dark:      #2D3748;
+  --k-green:     #1A6B3C;
+  --k-green-bg:  #EAF6EE;
+  --k-red:       #9B1C1C;
+  --k-red-bg:    #FEF2F2;
+  --k-amber:     #92520A;
+  --k-amber-bg:  #FFFBEB;
+
+  /* ── SEMANTIC — light. Components consume ONLY these. ─────────────────── */
+  --k-surface:         var(--k-white);      /* the page                     */
+  --k-surface-raised:  var(--k-white);      /* cards sitting on the page    */
+  --k-surface-sunken:  var(--k-off-white);  /* wells, table headers, rails  */
+  --k-surface-hover:   var(--k-light);
+
+  --k-text:            var(--k-navy);       /* primary reading colour       */
+  --k-text-muted:      var(--k-slate);      /* labels, meta, descriptions   */
+  --k-text-inverse:    var(--k-white);
+
+  --k-border:          var(--k-mid);
+  --k-border-subtle:   var(--k-light);
+  --k-border-strong:   var(--k-slate);
+
+  --k-accent:          var(--k-blue);       /* PRIMARY ACTION. Only that.   */
+  --k-accent-hover:    #2D6BC4;
+  --k-accent-text:     var(--k-white);
+
+  /* Status pairs — foreground + background, always used together */
+  --k-ok:      var(--k-green);   --k-ok-bg:      var(--k-green-bg);
+  --k-warn:    var(--k-amber);   --k-warn-bg:    var(--k-amber-bg);
+  --k-danger:  var(--k-red);     --k-danger-bg:  var(--k-red-bg);
+  --k-info:    var(--k-blue);    --k-info-bg:    #EEF4FD;
+  --k-neutral: var(--k-slate);   --k-neutral-bg: var(--k-light);
+
+  /* ── SPACING — a 4px base. There was no scale at all before this. ─────── */
+  --k-space-0: 0;
+  --k-space-1: 4px;
+  --k-space-2: 8px;
+  --k-space-3: 12px;
+  --k-space-4: 16px;
+  --k-space-5: 24px;
+  --k-space-6: 32px;
+  --k-space-7: 48px;
+  --k-space-8: 64px;
+
+  /* ── TYPE SCALE — dense by direction. 13px is the body size, not 16. ──── */
+  --k-text-2xs: 10px;
+  --k-text-xs:  11px;
+  --k-text-sm:  12px;
+  --k-text-md:  13px;   /* body / table default */
+  --k-text-lg:  15px;
+  --k-text-xl:  18px;
+  --k-text-2xl: 24px;
+  --k-text-3xl: 32px;   /* dashboard metric numerals */
+
+  --k-leading-tight:  1.25;
+  --k-leading-normal: 1.5;
+
+  --k-weight-normal: 400;
+  --k-weight-medium: 500;
+  --k-weight-semi:   600;
+  --k-weight-bold:   700;
+
+  --k-font-heading: "Rajdhani", ui-sans-serif, system-ui, sans-serif;
+  --k-font-body:    "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --k-font-mono:    ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* ── RADIUS ───────────────────────────────────────────────────────────── */
+  --k-radius-sm: 4px;
+  --k-radius-md: 6px;
+  --k-radius-lg: 8px;
+  --k-radius-pill: 999px;
+
+  /* ── ELEVATION — exactly two. Rule 2 of the direction: no card in card. ─ */
+  --k-shadow-none: none;
+  --k-shadow-card: 0 1px 2px rgba(13, 31, 60, 0.06);
+  --k-shadow-pop:  0 8px 24px rgba(13, 31, 60, 0.16);
+  /* The modal scrim. A token because a hand-mixed rgba() in a component is
+     exactly how the palette starts drifting again. */
+  --k-scrim: rgba(13, 31, 60, 0.45);
+
+  /* ── FOCUS RING — the token UX2 severity-4 says did not exist ─────────── */
+  /* Two rings: an inner one in the SURFACE colour so the outer accent ring
+     stays visible against a control of any colour, including the accent
+     button itself. This is why it is a box-shadow and not an outline. */
+  --k-focus-color:  var(--k-accent);
+  --k-focus-width:  2px;
+  --k-focus-offset: 2px;
+  --k-focus-ring:
+    0 0 0 var(--k-focus-offset) var(--k-surface),
+    0 0 0 calc(var(--k-focus-offset) + var(--k-focus-width)) var(--k-focus-color);
+
+  --k-transition: 0.15s ease;
+
+  /* ── LAYOUT — from the prototype ──────────────────────────────────────── */
+  --k-sidebar-w: 220px;
+  --k-nav-h: 56px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   DARK — the semantic layer ONLY. Not one raw value is redefined.
+
+   Applied by ThemeProvider as data-theme="dark" on <html>, and by the
+   media query when the stored preference is "system". The :not() guard is
+   what lets an explicit "light" beat a dark OS setting.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --k-surface:        #0E1726;
+    --k-surface-raised: #16213A;
+    --k-surface-sunken: #0A1120;
+    --k-surface-hover:  #1E2C48;
+
+    --k-text:           #E8EDF6;
+    --k-text-muted:     #9AA9C2;
+    --k-text-inverse:   var(--k-navy);
+
+    --k-border:         #2A3A57;
+    --k-border-subtle:  #1E2C48;
+    --k-border-strong:  #4A5F84;
+
+    --k-accent:         #5B96E8;
+    --k-accent-hover:   #7AACEF;
+    --k-accent-text:    #06101F;
+
+    --k-ok:      #5FD394;  --k-ok-bg:      #10301F;
+    --k-warn:    #E8B44C;  --k-warn-bg:    #33270B;
+    --k-danger:  #F08A8A;  --k-danger-bg:  #3A1414;
+    --k-info:    #5B96E8;  --k-info-bg:    #10233D;
+    --k-neutral: #9AA9C2;  --k-neutral-bg: #1E2C48;
+
+    --k-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --k-shadow-pop:  0 8px 24px rgba(0, 0, 0, 0.55);
+    --k-scrim: rgba(0, 0, 0, 0.6);
+  }
+}
+
+:root[data-theme="dark"] {
+  --k-surface:        #0E1726;
+  --k-surface-raised: #16213A;
+  --k-surface-sunken: #0A1120;
+  --k-surface-hover:  #1E2C48;
+
+  --k-text:           #E8EDF6;
+  --k-text-muted:     #9AA9C2;
+  --k-text-inverse:   var(--k-navy);
+
+  --k-border:         #2A3A57;
+  --k-border-subtle:  #1E2C48;
+  --k-border-strong:  #4A5F84;
+
+  --k-accent:         #5B96E8;
+  --k-accent-hover:   #7AACEF;
+  --k-accent-text:    #06101F;
+
+  --k-ok:      #5FD394;  --k-ok-bg:      #10301F;
+  --k-warn:    #E8B44C;  --k-warn-bg:    #33270B;
+  --k-danger:  #F08A8A;  --k-danger-bg:  #3A1414;
+  --k-info:    #5B96E8;  --k-info-bg:    #10233D;
+  --k-neutral: #9AA9C2;  --k-neutral-bg: #1E2C48;
+
+  --k-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --k-shadow-pop:  0 8px 24px rgba(0, 0, 0, 0.55);
+  --k-scrim: rgba(0, 0, 0, 0.6);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   THE FOCUS RULE — WCAG 2.4.7, closed as a side effect of the token.
+
+   :focus-visible, not :focus — a mouse click on a button should not leave a
+   ring behind, but every keyboard arrival must show one. This is a single
+   app-wide rule ON PURPOSE: it applies to the screens this WP does not
+   touch, which is the whole reason the finding was severity-4.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: var(--k-focus-ring);
+  border-radius: var(--k-radius-sm);
+  position: relative;
+  z-index: 1;
+}
+
+/* Windows High Contrast / forced-colors: box-shadow is discarded there, so
+   fall back to a real outline or the ring vanishes for the users who most
+   need it. */
+@media (forced-colors: active) {
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --k-transition: 0s; }
+}

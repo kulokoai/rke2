@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kuloko AI Foundry — UI Prototype · Addendum: Multimodal (PROPOSED, rev 2)</title>
+<!-- PROPOSED addendum to Kuloko_UI_Prototype_v2_1.html, revision 2 (2026-10-26).
+     Not the spec until signed off by Mub. Revision 2 adopts the layout chosen on
+     the design canvas ("F + G"): one search screen, results in tabs, history in
+     the sidebar, a new app shell. On sign-off the shell replaces v2_1's chrome
+     and these screens are added. Every picture is drawn: no photographs, no
+     real faces. Sources: scratch build from body.html + addendum.css + addendum.js. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* ══ ADDENDUM REV 2: the new shell and the one search screen ══
+   The look chosen on the design canvas (F + G). It replaces v2_1's chrome. */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --ink:#111827;--muted:#4B5563;--faint:#6B7280;--line:#E5E7EB;--side:#F7F8FA;
+  --accent:#1A56DB;--accent-soft:#EEF3FF;--accent-line:#C6D4FB;--navy:#0E1A33;
+  --gold:#C9A227;--board:#F4F6F8;
+}
+body{background:#fff;color:var(--ink);font-family:Inter,system-ui,sans-serif;font-size:14px;overflow:hidden;height:100vh}
+code{font-family:'JetBrains Mono',monospace;font-size:.92em}
+
+/* review switcher (same as the v2_1 prototype's) */
+#screen-bar{position:fixed;top:0;left:0;right:0;z-index:1000;background:#1a1a2e;padding:8px 16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:2px solid var(--gold)}
+#screen-bar span{color:var(--gold);font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:700;margin-right:8px;white-space:nowrap}
+.sbtn{padding:4px 12px;border-radius:4px;border:1px solid rgba(255,255,255,.2);background:transparent;color:rgba(255,255,255,.75);font-family:Inter,sans-serif;font-size:12px;cursor:pointer;white-space:nowrap}
+.sbtn:hover,.sbtn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.screen{display:none;position:fixed;top:var(--bar-h,42px);left:0;right:0;bottom:0;flex-direction:column;background:#fff}
+.screen.active{display:flex}
+
+/* read me */
+.doc{overflow-y:auto;height:100%;padding:24px;max-width:1040px;margin:0 auto;width:100%}
+.doc h1{font-size:26px;margin:14px 0 4px}.doc .lead{color:var(--muted);margin-bottom:14px;line-height:1.55}
+.doc h2{font-size:15px;margin-bottom:10px}
+.doc .card{border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.doc ul{padding-left:18px;line-height:1.6}.doc li{margin-bottom:4px}
+.doc table{width:100%;border-collapse:collapse;font-size:13px}
+.doc th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);padding:8px;border-bottom:1px solid var(--line)}
+.doc td{padding:8px;border-bottom:1px solid #F1F2F4;vertical-align:top;line-height:1.45}
+.doc q{color:var(--navy)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.proposed-banner{background:#FFFBEB;border:1px solid #FDE68A;color:#92520A;border-radius:8px;padding:9px 14px;font-size:12px;font-weight:600}
+.st{font-size:11px;font-weight:600;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.st.built{background:#ECFDF3;color:#166534;border:1px solid #BBF7D0}
+.st.todo{background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent-line)}
+.st.next{background:#F5F3FF;color:#5B21B6;border:1px solid #DDD6FE}
+.st.later{background:#F3F4F6;color:var(--muted);border:1px solid var(--line)}
+.foot{font-size:12px;color:var(--faint);padding:4px 2px 30px}
+
+/* shell */
+.topbar{height:56px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--line)}
+.topbar .ham{width:36px;height:36px;display:grid;place-items:center;color:#374151;font-size:18px}
+.topbar .brand{font-weight:800;letter-spacing:.16em;font-size:15px;color:var(--navy)}
+.topbar .status{margin-left:auto;display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px;border-radius:999px;background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;font-size:12px;font-weight:600}
+.topbar .status i{width:8px;height:8px;border-radius:50%;background:#16A34A}
+.topbar .icon{position:relative;width:36px;height:36px;display:grid;place-items:center;color:#374151;font-size:16px}
+.topbar .icon b{position:absolute;top:3px;right:2px;min-width:16px;height:16px;border-radius:999px;background:var(--accent);color:#fff;font-size:10px;display:grid;place-items:center;padding:0 3px}
+.topbar .acct{display:flex;align-items:center;gap:9px;padding-left:4px}
+.topbar .av{width:32px;height:32px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+.topbar .who{line-height:1.2}.topbar .who b{display:block;font-size:13px}.topbar .who span{font-size:11px;color:var(--muted)}
+.body{flex:1;display:flex;min-height:0;position:relative}
+.side{width:264px;flex:none;background:var(--side);border-right:1px solid var(--line);padding:14px 12px;display:flex;flex-direction:column;gap:8px;overflow-y:auto}
+.side .new{height:42px;border-radius:12px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;flex:none}
+.side .new.o{background:#fff;color:var(--accent);border:1px solid var(--accent-line)}
+.side .hsearch{height:38px;flex:none;border:1px solid #E1E4EA;background:#fff;border-radius:10px;display:flex;align-items:center;padding:0 10px;color:var(--faint);font-size:13px}
+.side .grp{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--faint);padding:8px 8px 2px}
+.side .h{padding:6px 8px;border-radius:8px}
+.side .h b{display:block;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side .h span{font-size:11px;color:var(--faint)}
+.side .h.cur{background:#E8EEFC}.side .h.cur b{font-weight:600}
+.side .all{font-size:12px;font-weight:600;color:var(--accent);padding:6px 8px}
+.side .tools{margin-top:auto;border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column}
+.side .tool{height:34px;display:flex;align-items:center;padding:0 8px;font-size:13px;color:#1F2937;border-radius:8px;flex:none}
+.side .tool.cur{background:#E8EEFC;font-weight:600}
+.side .tool em{margin-left:auto;font-style:normal;color:var(--faint)}
+.side .back{font-size:13px;color:var(--accent);font-weight:600;padding:4px 8px 8px}
+.main{flex:1;min-width:0;overflow-y:auto;display:flex;flex-direction:column}
+.main.center{align-items:center;justify-content:center;gap:22px;padding:32px}
+.pad{padding:16px 24px}
+
+/* search */
+.hello{font-size:30px;letter-spacing:-.01em}
+.searchbar{display:flex;align-items:center;gap:10px;border:1px solid #D1D5DB;border-radius:999px;padding:5px 5px 5px 20px;box-shadow:0 1px 6px rgba(17,24,39,.08);max-width:820px;width:100%}
+.searchbar.big{max-width:780px;padding:8px 8px 8px 22px;box-shadow:0 4px 18px rgba(17,24,39,.08)}
+.searchbar .ph{flex:1;color:#6B7280;font-size:16px}.searchbar .q{flex:1;font-size:15px}.searchbar .q.dim{color:var(--muted)}
+.searchbar .go{width:40px;height:40px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:18px}
+.kinds{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;max-width:780px;width:100%}
+.kind{border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:5px}
+.kind b{font-size:14px}.kind span{font-size:12px;color:var(--muted);line-height:1.45}
+.kind.dim{opacity:.7}
+.try{max-width:780px;width:100%;display:flex;flex-direction:column;gap:6px}
+.lbl,.sec{font-size:11px;font-weight:700;letter-spacing:.07em;color:var(--faint)}
+.tryrow{border:1px solid #F0F1F3;border-radius:10px;padding:10px 12px;font-size:14px;color:#1F2937}
+.drop-hint{font-size:12px;color:var(--muted)}
+
+/* results */
+.resulthead{padding:14px 24px 0;display:flex;flex-direction:column;gap:8px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);padding-left:10px}
+.tab{height:42px;display:inline-flex;align-items:center;gap:6px;padding:0 14px;font-size:14px;color:#374151;border-bottom:3px solid transparent;margin-bottom:-1px}
+.tab i{font-style:normal;font-size:11px;font-weight:600;background:#F3F4F6;border-radius:999px;padding:1px 7px}
+.tab.on{color:var(--accent);font-weight:600;border-bottom-color:var(--accent)}
+.tab.zero{color:#9CA3AF}
+.allgrid{display:flex;gap:20px;padding:16px 24px 20px;flex:1;min-height:0}
+.answer{flex:1 1 380px;max-width:500px;display:flex;flex-direction:column;gap:12px}
+.answer .sec{color:var(--accent)}
+.answer p{font-size:15px;line-height:1.7;color:#1F2937}
+.cite{display:inline-block;font-size:11px;font-weight:700;border:1px solid var(--accent-line);background:var(--accent-soft);color:var(--accent);border-radius:4px;padding:0 5px;line-height:1.5}
+.meta,.small{font-size:12px;color:var(--muted)}
+.followup{margin-top:auto;display:flex;align-items:center;border:1px solid #D1D5DB;border-radius:14px;padding:6px 6px 6px 14px}
+.followup .ph{flex:1;color:#6B7280}.followup .send{width:36px;height:36px;border-radius:10px;background:var(--accent);color:#fff;display:grid;place-items:center}
+.board{flex:2 1 460px;background:var(--board);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.boardhead{display:flex;align-items:center;gap:10px}.boardhead .small{color:var(--muted)}
+.btn-o{display:inline-flex;align-items:center;height:34px;padding:0 12px;border-radius:10px;border:1px solid #D1D5DB;background:#fff;font-size:13px;white-space:nowrap}
+.boardhead .btn-o{margin-left:auto}
+.btn-p{display:inline-flex;align-items:center;height:40px;padding:0 16px;border-radius:10px;background:var(--accent);color:#fff;font-weight:600;font-size:14px}
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pgrid.big{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.tile{background:#fff;border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:6px}
+.pgrid.big .tile{padding:0;background:none}
+.thumb{aspect-ratio:4/3;border-radius:8px;overflow:hidden;background:#DCE2EA}
+.thumb svg{display:block;width:100%;height:100%}
+.cap{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cap .t{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted)}
+.chipA,.chipB,.chipC{font-size:10px;font-weight:600;border-radius:999px;padding:1px 7px;white-space:nowrap}
+.chipA{background:#EAF0FF;color:#1D45C9;border:1px solid #C6D4FB}
+.chipB{background:#FFF4E0;color:#8A4B08;border:1px solid #F3CF93}
+.chipC{background:#EEF1F7;color:var(--navy);border:1px solid #CBD5E0}
+.doclist{display:flex;flex-direction:column;gap:6px}
+.doc-row{display:flex;align-items:center;gap:10px;background:#fff;border-radius:10px;padding:9px 12px}
+.doc-row b{flex:1;font-size:13px;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.timechip{border:1px solid var(--accent);background:var(--accent-soft);border-radius:999px;padding:5px 10px;font-family:'JetBrains Mono',monospace;font-size:11px}
+.timechip b{margin-left:6px;font-family:Inter,sans-serif}
+.fchip{border:1px solid #D1D5DB;border-radius:999px;padding:5px 12px;font-size:13px;color:#374151}
+.howto{font-size:12px;color:var(--muted);margin-left:6px}
+.seg{margin-left:auto;display:inline-flex;border:1px solid #D1D5DB;border-radius:8px;overflow:hidden;font-size:12px}
+.seg>*{padding:4px 10px}.seg b{background:#F3F4F6}
+.strip{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;margin:4px 0 14px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted)}
+.track{position:relative;height:16px;border-bottom:1px solid #D1D5DB}
+.dot{position:absolute;bottom:-5px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--navy);border:2px solid #fff}
+
+/* faces */
+.probehead{font-size:13px;color:var(--muted);margin-bottom:8px}.probehead b{color:var(--ink)}
+.probe-stage svg{display:block;width:100%;max-width:760px;height:auto;border-radius:10px}
+.legend{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin:8px 0 12px;max-width:760px}
+.bk{display:inline-block;width:14px;height:14px;border:2px solid var(--navy);border-radius:2px}.bk.dashed{border-style:dashed;border-color:var(--muted)}
+.facebox{max-width:760px;border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.picked{display:flex;align-items:center;gap:10px}
+.crop{width:56px;height:56px;border-radius:8px;overflow:hidden;border:2px solid var(--accent);flex:none}
+.crop svg{display:block;width:100%;height:100%}.crop.big{width:70px;height:70px}
+.crop.huge{width:250px;height:250px;border-color:rgba(255,255,255,.35)}
+.caserow{display:flex;gap:10px}.caserow label{flex:1;font-size:11px;font-weight:600;color:var(--muted);display:flex;flex-direction:column;gap:4px}.caserow label.wide{flex:2}
+.inp{border:1px solid #D1D5DB;border-radius:8px;padding:8px 10px;font-size:13px;color:var(--ink);font-weight:400;background:#fff}
+.inp.tall{min-height:52px}
+.recorded{font-size:12px;color:var(--navy);background:#F3F4F6;border-radius:8px;padding:7px 10px}
+.actions{display:flex;gap:8px;align-items:center}
+.verify{border:1px solid var(--line);border-left:4px solid var(--navy);border-radius:8px;padding:10px 14px;font-size:13px;font-weight:500;color:var(--navy);margin-bottom:12px}
+.candhead{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+.band{font-size:12px;font-weight:700;letter-spacing:.07em;color:var(--navy);margin:14px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.band.dimband{color:var(--faint)}
+.cand{display:grid;grid-template-columns:24px 56px 1fr auto;align-items:center;gap:12px;padding:8px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px}
+.cand.sel{border-color:var(--accent);box-shadow:0 0 0 3px rgba(26,86,219,.12)}
+.cand .rank{font-family:'JetBrains Mono',monospace;color:var(--faint);text-align:center}
+.cand .crop{border-color:var(--line)}
+.cand .doc{font-family:'JetBrains Mono',monospace;font-size:12px}
+.meter{display:inline-flex;gap:2px;margin-right:6px;vertical-align:middle}.meter i{width:5px;height:12px;border-radius:1px;background:var(--navy)}.meter i.off{background:#D1D5DB}
+.variant{margin-top:12px;font-size:12px;color:var(--muted);border:1px dashed #D1D5DB;border-radius:8px;padding:8px 10px}
+.inspector{width:330px;flex:none;border-left:1px solid var(--line);padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.inspector h3{font-size:14px}
+.insp-photo svg{display:block;width:100%;height:auto;border-radius:8px}
+.kv{display:grid;grid-template-columns:104px 1fr;gap:6px;font-size:12px}.kv span:first-child{color:var(--faint)}.kv .n{font-weight:400}
+.kv.sub i{font-size:11px;color:var(--faint)}
+.pivots{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+
+/* darkroom: the viewer and compare always sit on a dark stage */
+.darkroom{position:absolute;inset:0 0 0 264px;background:rgba(10,17,32,.86);display:flex;align-items:center;justify-content:center;z-index:3}
+.darkroom.inline{position:relative;inset:auto;flex:1}
+.dr-box{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;color:#F8FAFC}
+#viewer-photo svg{display:block;width:560px;height:420px;border-radius:6px}
+.dr-close{position:absolute;top:-12px;right:-12px;width:30px;height:30px;border-radius:50%;background:#fff;color:var(--navy);display:grid;place-items:center;font-size:20px}
+.dr-nav{position:absolute;top:190px;width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.92);color:var(--navy);display:grid;place-items:center;font-size:22px}
+.dr-nav.l{left:-16px}.dr-nav.r{right:-16px}
+.dr-cap{text-align:center;max-width:560px;font-size:13px}.dr-meta{color:#CBD5E1;font-size:12px;margin-top:3px;line-height:1.5}
+.dr-dl{display:inline-block;margin-top:8px;background:rgba(255,255,255,.92);color:var(--navy);border-radius:4px;padding:4px 12px}
+.cmp{display:flex;flex-direction:column;gap:12px;align-items:center;color:#F8FAFC;margin-right:330px}
+.cmp-tabs{display:flex;gap:4px;width:100%;align-items:center}.cmp-tabs span{font-size:11px;border:1px solid rgba(255,255,255,.25);border-radius:5px;padding:3px 8px}.cmp-tabs .on{background:rgba(255,255,255,.2)}
+.cmp-tabs em{margin-left:auto;font-size:11px;opacity:.75}
+.cmp-pair{display:flex;gap:24px;position:relative}
+.eyeline{position:absolute;left:0;right:0;top:104px;border-top:1px dashed rgba(255,255,255,.5)}
+.cmp-cap{font-family:'JetBrains Mono',monospace;font-size:11px;color:#CBD5E1;text-align:center;margin-top:6px}
+.decision{position:absolute;right:22px;bottom:22px;width:310px;background:#fff;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px;box-shadow:0 12px 32px rgba(0,0,0,.3)}
+.dopt{display:flex;align-items:center;gap:8px;font-size:13px}
+.radio{width:14px;height:14px;border-radius:50%;border:2px solid #9CA3AF}.radio.on{border:4px solid var(--accent)}
+
+/* admin */
+.pagetitle{font-size:22px;margin-bottom:4px}
+.slugcard{max-width:640px;border:1px solid var(--line);border-radius:14px;padding:16px}
+.slugcat{font-size:11px;font-weight:700;letter-spacing:.07em;color:var(--faint);margin:10px 0 6px;padding-bottom:4px;border-bottom:1px solid #F1F2F4}
+.slugcat.new{color:var(--navy)}
+.newtag{font-size:10px;background:#FFFBEB;border:1px solid #FDE68A;color:#92520A;border-radius:999px;padding:1px 7px;margin-left:6px;letter-spacing:0}
+.slug{display:flex;gap:10px;padding:6px;font-size:12px;color:var(--muted)}.slug code{font-size:13px;color:var(--navy);font-weight:500}
+.cb{width:15px;height:15px;border:2px solid #9CA3AF;border-radius:3px;flex:none;margin-top:2px}.cb.on{background:var(--accent);border-color:var(--accent)}
+.slugmore{font-size:12px;font-style:italic;color:var(--faint);padding:2px 6px}
+.warnbox{margin-top:10px;background:#FFFBEB;border:1px solid #FDE68A;color:#92520A;border-radius:8px;padding:9px 12px;font-size:12px}
+
+/* spec notes rail */
+.spec{width:300px;flex:none;overflow-y:auto;background:#FFFDF5;border-left:3px solid var(--gold);padding:14px 16px;font-size:12px;line-height:1.55}
+.spec h3{font-family:'Rajdhani',sans-serif;font-size:16px;color:var(--navy);margin-bottom:6px}
+.spec ol{padding-left:18px}.spec li{margin-bottom:8px}
+.kv>.chipA,.kv>.chipB,.kv>.chipC{justify-self:start}
+</style>
+</head>
+<body>
+<div id="screen-bar">
+  <span>ADDENDUM · MULTIMODAL (PROPOSED, REV 2)</span>
+  <button class="sbtn active" onclick="show('readme')">Read me</button>
+  <button class="sbtn" onclick="show('start')">Start</button>
+  <button class="sbtn" onclick="show('all')">Results · All</button>
+  <button class="sbtn" onclick="show('photos')">Results · Photos</button>
+  <button class="sbtn" onclick="show('probe')">Results · Faces: pick</button>
+  <button class="sbtn" onclick="show('candidates')">Faces: candidates</button>
+  <button class="sbtn" onclick="show('viewer')">Photo viewer</button>
+  <button class="sbtn" onclick="show('compare')">Compare</button>
+  <button class="sbtn" onclick="show('admin')">Admin</button>
+</div>
+
+<!-- ═══════════════════════════ READ ME ═══════════════════════════ -->
+<div class="screen active" id="s-readme">
+  <div class="doc">
+    <div class="proposed-banner">PROPOSED, revision 2 (2026-10-26). Not the spec until Mub signs it off. On sign-off it replaces the chrome of <code>Kuloko_UI_Prototype_v2_1.html</code> and adds these screens.</div>
+    <h1>Kuloko: one search screen</h1>
+    <p class="lead">Text, photos and faces from one search box. No separate Home, Chat or History. Builds on <code>docs/Kuloko_Multimodal_Search_UX_Plan_PROPOSED.md</code> and <code>docs/Kuloko_Faces_API_Contract_PROPOSED.md</code>; the design was chosen on the design canvas ("F + G").</p>
+
+    <div class="card">
+      <h2>What changed since revision 1</h2>
+      <ul>
+        <li><b>No search-type button.</b> One search runs over everything you may see, and the results come back in tabs (All · Answer · Photos · Documents · Faces).</li>
+        <li><b>No Home page, no Chat page, no History page.</b> Kuloko opens on the search. After a search, the same screen shows results. History is always in the sidebar.</li>
+        <li><b>A new app shell</b> for every screen: a white top bar (appliance status, notifications, help, account) and a light sidebar (new search, history, tools, Admin).</li>
+        <li><b>Admin becomes one entry</b> that opens an admin area with its own menu.</li>
+      </ul>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>Screens</h2>
+        <table>
+          <tr><th>Screen</th><th>Status</th></tr>
+          <tr><td>New shell, Start, Results (All, Answer, Documents)</td><td><span class="st todo">To build</span></td></tr>
+          <tr><td>Results · Photos (grid, time chip, timeline)</td><td><span class="st built">Built (F1P), moves into the tab</span></td></tr>
+          <tr><td>Photo viewer</td><td><span class="st built">Built (F0D)</span></td></tr>
+          <tr><td>Results · Faces: pick a face, candidates</td><td><span class="st next">Next (F1F)</span></td></tr>
+          <tr><td>Compare &amp; decide</td><td><span class="st later">Later (F2V)</span></td></tr>
+          <tr><td>Admin area, face permissions</td><td><span class="st todo">To build</span></td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Rules every screen follows</h2>
+        <ul>
+          <li><b>One search feeds every tab.</b> Photos are found by the same search as documents: no extra search, and a question with no photos fetches none.</li>
+          <li><b>Faces from a picture, or from a description of a person</b> ("black man with glasses and a beard": Tery's call, 2026-10-26, pending sign-off). A description opens on Faces; any other question searches faces only when the Faces tab is opened. The Faces tab doesn't exist without <code>face.search</code>.</li>
+          <li><b>No AI-written answer on photo or face results.</b> They say how they matched.</li>
+          <li><b>Security chips never sit on pixels.</b> Confidence never uses colour.</li>
+          <li><b>No-oracle (D4).</b> Counts are only of what's shown; refused and missing look the same.</li>
+          <li><b>No surveillance theatre</b>: no scanning effects, flashing faces or "MATCH".</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Where everything goes</h2>
+      <table>
+        <tr><th style="width:38%">Today</th><th>After</th></tr>
+        <tr><td>Home page (greeting, question box, recent chats)</td><td>Gone. Kuloko opens on <b>Start</b></td></tr>
+        <tr><td>Chat page</td><td>The <b>Results</b> screen; follow-ups go under the answer</td></tr>
+        <tr><td>History button, Recent chats, "All chats →"</td><td>The <b>sidebar</b>, always visible and searchable</td></tr>
+        <tr><td>Faces in the menu</td><td>Gone: the <b>Faces tab</b>, or drop a photo anywhere</td></tr>
+        <tr><td>Search-type button (revision 1)</td><td>Gone: the <b>result tabs</b></td></tr>
+        <tr><td>Prompts, Documents, Agent Studio, Workflow Builder</td><td>Sidebar, under <b>Tools</b></td></tr>
+        <tr><td>Appliance in the menu</td><td>The <b>status light</b> in the top bar, and Admin › Appliance</td></tr>
+        <tr><td>Users, Groups, Compartments, Models &amp; Policies, Audit Log</td><td>One <b>Admin</b> entry, opening the admin area</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Decisions in this sign-off</h2>
+      <table>
+        <tr><th style="width:38%">Decision</th><th>Proposed</th><th style="width:60px">OK?</th></tr>
+        <tr><td>One search screen replaces Home, Chat and History</td><td>As drawn (Start + Results, history in the sidebar)</td><td>☐</td></tr>
+        <tr><td>Results in tabs</td><td>All · Answer · Photos · Documents · Faces. A tab with nothing shows 0, greyed; Faces shows no count until a photo is dropped</td><td>☐</td></tr>
+        <tr><td>When the AI answer is written</td><td>For an ordinary question, at once. For a question that is clearly about photos ("pictures of", "CCTV"), only when the Answer tab is opened</td><td>☐</td></tr>
+        <tr><td>Photo thumbnails</td><td>Small server previews (≈30 KB), loaded only when on screen; the full photo only when opened (audited)</td><td>☐</td></tr>
+        <tr><td>A date alone narrows to photos?</td><td>No: a day becomes a time chip on the Photos tab only</td><td>☐</td></tr>
+        <tr><td>New permission slugs</td><td><code>face.search</code>, <code>face.enroll</code>: off by default, per agency, after a privacy impact assessment</td><td>☐</td></tr>
+        <tr><td>Case number + purpose before a face search</td><td>Required, recorded with the search</td><td>☐</td></tr>
+        <tr><td>"Pin to case"</td><td>Placeholder until a Cases feature exists (design H, later)</td><td>☐</td></tr>
+        <tr><td>Evidence downloads / printing / screenshots (desktop)</td><td>Downloads yes (audited) · printing yes · no screenshot blocking (Tery, for now)</td><td>☐</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Proposed additions to the locked-wording register (WP-UX2 §3-δ)</h2>
+      <table>
+        <tr><th style="width:30%">Where</th><th>Exact wording</th></tr>
+        <tr><td>Photo results</td><td><q>Matched on AI-written photo descriptions</q></td></tr>
+        <tr><td>Viewer, table</td><td><q>AI-written description: …</q></td></tr>
+        <tr><td>Time chip</td><td><q>Taken 18 Oct 2026 · 17:00–20:59 · camera clock</q> (format)</td></tr>
+        <tr><td>Description of a person, before Send</td><td><q>Description of a person: results open on Faces, matched on AI-written descriptions of faces. An answer is written only if you open Answer.</q></td></tr>
+        <tr><td>Every face result</td><td><q>Candidates, not identifications. A candidate is an investigative lead only — never grounds for arrest, search or charge on its own.</q></td></tr>
+        <tr><td>Face search start</td><td><q>Your searches, the photos you open and your decisions are recorded under your name.</q></td></tr>
+        <tr><td>Description match</td><td><q>Matched on AI-written descriptions of faces, not on the faces themselves.</q></td></tr>
+        <tr><td>Reference label</td><td><q>Reference label (from file name) · unverified</q></td></tr>
+        <tr><td>Uncalibrated</td><td><q>Bands not calibrated for this appliance</q></td></tr>
+        <tr><td>Score (Inspector only)</td><td><q>Cosine similarity 0.47 · not a probability</q></td></tr>
+        <tr><td>Decision vocabulary</td><td><q>Possible lead — needs investigation</q> · <q>Not the same person</q> · <q>Can't tell — image quality</q>. No "Identified", no "Match"</td></tr>
+      </table>
+    </div>
+    <p class="foot">Every picture in this addendum is drawn: no photographs, no real faces. Deep links: <code>…_PROPOSED.html#photos</code>, <code>#candidates</code>, ….</p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ START ═══════════════════════════ -->
+<div class="screen" id="s-start">
+  <div class="topbar-slot"></div>
+  <div class="body">
+    <div class="side-slot" data-mode="search" data-current=""></div>
+    <main class="main center">
+      <h1 class="hello">What are you looking for?</h1>
+      <div class="searchbar big"><span class="ph">Ask a question, or describe what's in a photo</span><span class="go">⌕</span></div>
+      <div class="kinds">
+        <div class="kind"><b>Documents</b><span>Reports, statements, policies: a written answer with sources</span></div>
+        <div class="kind"><b>Photos</b><span>Describe what is in the picture, and when it was taken</span></div>
+        <div class="kind"><b>Faces</b><span>Drop a photo anywhere on this page, then pick a face</span></div>
+        <div class="kind dim"><b>Video</b><span>Coming: jump to the moment that matches</span></div>
+      </div>
+      <div class="try">
+        <div class="lbl">TRY</div>
+        <div class="tryrow">⌕ Who was near Lift 3 on the evening of Oct 18?</div>
+        <div class="tryrow">⌕ Photos of a yellow van, Oct 18 evening</div>
+        <div class="tryrow">⌕ What does the use-of-force policy say about late notification?</div>
+      </div>
+      <div class="drop-hint">⇪ Drop a photo anywhere on this page to compare faces or find similar scenes</div>
+    </main>
+    <aside class="spec">
+      <h3>Spec notes</h3>
+      <ol>
+        <li><b>Kuloko opens here.</b> There is no Home page. "New search" in the sidebar always comes back here.</li>
+        <li><b>The four cards explain</b> what one search covers; they are not a choice to make first.</li>
+        <li><b>History is the sidebar</b>: grouped by day, searchable, each entry saying what it found. Clicking one reopens its results.</li>
+        <li><b>Dropping a photo</b> anywhere opens Results on the Faces tab (or similar scenes, when that exists). It never starts a face search by itself.</li>
+        <li>Users without <code>query.run</code> see Tools and Admin only, with a line saying search is not part of their role.</li>
+      </ol>
+    </aside>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ RESULTS · ALL ═══════════════════════════ -->
+<div class="screen" id="s-all">
+  <div class="topbar-slot"></div>
+  <div class="body">
+    <div class="side-slot" data-mode="search" data-current="lift3"></div>
+    <main class="main">
+      <div class="resulthead">
+        <div class="searchbar"><span class="q">Who was near Lift 3 on the evening of Oct 18?</span><span class="go">⌕</span></div>
+        <div class="tabs"><span class="tab on">All</span><span class="tab">Answer</span><span class="tab">Photos <i>6</i></span><span class="tab">Documents <i>3</i></span><span class="tab">Faces</span></div>
+      </div>
+      <div class="allgrid">
+        <section class="answer">
+          <div class="sec">ANSWER</div>
+          <p>Two people appear repeatedly near Lift 3 between 17:12 and 19:04. A skier in a red jacket is on the slope camera at 18:42 <a class="cite">1</a> and again near the blue flag marker at 19:04 <a class="cite">2</a>.</p>
+          <p>Lodge staff describe a skier in a red jacket heading to the lift shortly before 19:00 <a class="cite">3</a>.</p>
+          <div class="meta">Written by Qwen 2.5 14B from 9 sources · 12:19 PM</div>
+          <div class="followup"><span class="ph">Ask a follow-up…</span><span class="send">↑</span></div>
+        </section>
+        <section class="board">
+          <div class="boardhead"><span class="sec">EVIDENCE</span><span class="small">photos matched on AI-written descriptions</span><span class="btn-o">Pin to case</span></div>
+          <div class="pgrid" id="board-photos"></div>
+          <div class="doclist">
+            <div class="doc-row"><a class="cite">3</a><b>Witness statement, lodge staff.pdf</b><span class="chipA">Protected A</span></div>
+            <div class="doc-row"><a class="cite">4</a><b>Lift 3 incident log, 18 Oct.pdf</b><span class="chipA">Protected A</span></div>
+            <div class="doc-row"><a class="cite">5</a><b>Resort CCTV inventory.xlsx</b><span class="chipA">Protected A</span></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <aside class="spec">
+      <h3>Spec notes</h3>
+      <ol>
+        <li><b>One search, five tabs.</b> The counts come from the same retrieval and count only what this user may see.</li>
+        <li><b>All</b> = the answer on the left, its evidence on the right. Citation numbers match the evidence.</li>
+        <li><b>Follow-ups</b> stay in this thread; earlier turns stack above the answer, collapsed.</li>
+        <li>A tab with nothing found shows 0, greyed. <b>Faces</b> shows no count until a photo is dropped.</li>
+        <li><b>Pin to case</b> is a placeholder until Cases exist.</li>
+        <li>Photos in the board are small server previews, loaded when on screen.</li>
+      </ol>
+    </aside>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ RESULTS · PHOTOS ═══════════════════════════ -->
+<div class="screen" id="s-photos">
+  <div class="topbar-slot"></div>
+  <div class="body">
+    <div class="side-slot" data-mode="search" data-current="skiing"></div>
+    <main class="main">
+      <div class="resulthead">
+        <div class="searchbar"><span class="q">pictures of skiing on Oct 18 evening</span><span class="go">⌕</span></div>
+        <div class="tabs"><span class="tab">All</span><span class="tab">Answer</span><span class="tab on">Photos <i>6</i></span><span class="tab zero">Documents <i>0</i></span><span class="tab">Faces</span></div>
+      </div>
+      <div class="pad">
+        <div class="filters">
+          <span class="timechip">Taken 18 Oct 2026 · 17:00–20:59 · camera clock <b>×</b></span>
+          <span class="fchip">Camera: any</span><span class="fchip">Classification: any</span>
+          <span class="howto">Matched on AI-written photo descriptions</span>
+          <span class="seg"><b>Grid</b><span>Table</span></span>
+        </div>
+        <div class="strip"><span>18 Oct, 5:00 PM</span><div class="track" id="strip-track"></div><span>18 Oct, 8:59 PM</span></div>
+        <div class="pgrid big" id="photo-grid"></div>
+      </div>
+    </main>
+    <aside class="spec">
+      <h3>Spec notes</h3>
+      <ol>
+        <li><b>The time chip</b> is read from the words, deterministically, and shown in the filter row; × searches any time. A time with no day gives no chip.</li>
+        <li><b>Answer</b> is not written for a question that is clearly about photos until the tab is opened.</li>
+        <li><b>Timeline</b>: one dot per photo across the window; untimed photos are counted in a line, never placed.</li>
+        <li><b>Chips below the picture</b>, never on it. Table view lists each AI-written description.</li>
+        <li>Click a photo: the viewer, stepping through all of them.</li>
+      </ol>
+    </aside>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ RESULTS · FACES: PICK ═══════════════════════════ -->
+<div class="screen" id="s-probe">
+  <div class="topbar-slot"></div>
+  <div class="body">
+    <div class="side-slot" data-mode="search" data-current="facecmp"></div>
+    <main class="main">
+      <div class="resulthead">
+        <div class="searchbar"><span class="q dim">cctv_0412.png (dropped)</span><span class="go">⌕</span></div>
+        <div class="tabs"><span class="tab zero">All</span><span class="tab zero">Answer</span><span class="tab zero">Photos <i>0</i></span><span class="tab zero">Documents <i>0</i></span><span class="tab on">Faces</span></div>
+      </div>
+      <div class="pad">
+        <div class="probehead"><b>4 faces found</b> in cctv_0412.png · pick one (keys 1–4) or draw a box</div>
+        <div class="probe-stage" id="probe-stage"></div>
+        <div class="legend"><span class="bk solid"></span>Face found <span class="bk dashed"></span>Low detail: results will be unreliable <span class="btn-o" style="margin-left:auto">Draw a box instead</span></div>
+        <div class="facebox">
+          <div class="picked"><div class="crop" id="picked-crop"></div><div><b>Face 2 of cctv_0412.png</b><div class="small">Face is 72 px wide</div></div></div>
+          <div class="caserow"><label>Case number<span class="inp">26-4471</span></label><label class="wide">Purpose<span class="inp">Robbery, Elm St gas station, 18 Oct</span></label></div>
+          <div class="recorded">🔒 Your searches, the photos you open and your decisions are recorded under your name.</div>
+          <div class="actions"><span class="btn-p">Find similar faces</span></div>
+        </div>
+      </div>
+    </main>
+    <aside class="spec">
+      <h3>Spec notes</h3>
+      <ol>
+        <li><b>A dropped photo opens this tab.</b> Nothing is searched until a face is picked and Find similar faces is pressed.</li>
+        <li>Boxes numbered <b>left to right</b>; a small or blurred face gets a dashed box and "Low detail". The picked face is the one blue thing.</li>
+        <li><b>Case number and purpose are required</b>, and go into the audit log with the search.</li>
+        <li>The other tabs stay at 0 here: a dropped photo is a face search, not a text one (similar scenes come later).</li>
+        <li>No scanning effects: "Finding faces…" until the boxes arrive, then they draw on.</li>
+      </ol>
+    </aside>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ FACES: CANDIDATES ═══════════════════════════ -->
+<div class="screen" id="s-candidates">
+  <div class="topbar-slot"></div>
+  <div class="body">
+    <div class="side-slot" data-mode="search" data-current="facecmp"></div>
+    <main class="main">
+      <div class="resulthead">
+        <div class="searchbar"><span class="q dim">Face 2 of cctv_0412.png · Case 26-4471</span><span class="go">⌕</span></div>
+        <div class="tabs"><span class="tab zero">All</span><span class="tab zero">Answer</span><span class="tab zero">Photos <i>0</i></span><span class="tab zero">Documents <i>0</i></span><span class="tab on">Faces <i>5</i></span></div>
+      </div>
+      <div class="pad">
+        <div class="verify">Candidates, not identifications. A candidate is an investigative lead only — never grounds for arrest, search or charge on its own.</div>
+        <div class="candhead"><div class="crop big" id="query-crop"></div><div><b>Compared faces</b> · from Face 2 of <code>cctv_0412.png</code><div class="small">Case 26-4471 · recorded · 5 candidates</div></div></div>
+        <div class="band">STRONG</div><div id="cand-strong"></div>
+        <div class="band">POSSIBLE</div><div id="cand-possible"></div>
+        <div class="band dimband">WEAK · 1 more ▸</div>
+        <div class="variant">Uncalibrated appliance: the band headings are replaced by <q>Bands not calibrated for this appliance</q>, and candidates are listed by rank only.</div>
+      </div>
+    </main>
+    <aside class="inspector">
+      <h3>Inspector</h3>
+      <div class="insp-photo" id="insp-photo"></div>
+      <div class="small">The matched face boxed; the other faces in the photo are faint and clickable.</div>
+      <div class="kv"><span>Document</span><b>booking_ref_a.png</b></div>
+      <div class="kv"><span>Classification</span><span class="chipA">Protected A</span></div>
+      <div class="kv"><span>Taken</span><b>Not recorded</b></div>
+      <div class="kv"><span>Uploaded</span><b>R. Baptiste · 3 Sep 2026</b></div>
+      <div class="kv"><span>Reference label</span><b>Example Person A</b></div>
+      <div class="kv sub"><span></span><i>Reference label (from file name) · unverified</i></div>
+      <div class="kv"><span>AI-written</span><b class="n">round glasses, short dark hair, rose tattoo on the left side of the neck</b></div>
+      <div class="kv"><span>Similarity</span><b>Strong</b></div>
+      <div class="kv sub"><span></span><i>Cosine similarity 0.96 · not a probability</i></div>
+      <div class="kv"><span>Model</span><code>arcface-r100 · cal-2026-11-02</code></div>
+      <div class="pivots"><span class="btn-o">Find similar faces</span><span class="btn-o">Same time ±30 min</span><span class="btn-o">Compare (C)</span></div>
+    </aside>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ VIEWER ═══════════════════════════ -->
+<div class="screen" id="s-viewer">
+  <div class="topbar-slot"></div>
+  <div class="body">
+    <div class="side-slot" data-mode="search" data-current="skiing"></div>
+    <main class="main"><div class="pad"><div class="pgrid big" id="photo-grid-bg"></div></div></main>
+    <div class="darkroom">
+      <div class="dr-box">
+        <span class="dr-close">×</span>
+        <span class="dr-nav l">‹</span>
+        <div id="viewer-photo"></div>
+        <span class="dr-nav r">›</span>
+        <div class="dr-cap">
+          <b>slope_cam2_1842.jpg</b>
+          <div class="dr-meta">Taken 18 Oct 2026, 6:42 PM by the camera's clock · Lift 3 • Protected A • 3 of 6<br>AI-written description: A skier in a red jacket is skiing downhill on a snowy slope towards a blue flag marker.</div>
+          <span class="dr-dl">Download</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ COMPARE ═══════════════════════════ -->
+<div class="screen" id="s-compare">
+  <div class="topbar-slot"></div>
+  <div class="body">
+    <div class="side-slot" data-mode="search" data-current="facecmp"></div>
+    <div class="darkroom inline">
+      <div class="cmp">
+        <div class="cmp-tabs"><span class="on">Side by side</span><span>Swipe</span><span>Blink</span><span>Eye line (G)</span><em>Later (F2V): drawn for direction</em></div>
+        <div class="cmp-pair"><div><div class="crop huge" id="cmp-a"></div><div class="cmp-cap">Query · Face 2 of cctv_0412.png</div></div><div class="eyeline"></div><div><div class="crop huge" id="cmp-b"></div><div class="cmp-cap">Candidate 2 · booking_ref_a.png</div></div></div>
+      </div>
+      <div class="decision">
+        <b>Record a decision</b>
+        <label class="dopt"><span class="radio on"></span>Possible lead — needs investigation</label>
+        <label class="dopt"><span class="radio"></span>Not the same person</label>
+        <label class="dopt"><span class="radio"></span>Can't tell — image quality</label>
+        <div class="small" style="margin-top:8px">Reason (required)</div>
+        <div class="inp tall">Same tattoo placement and glasses; booking photo 6 weeks earlier.</div>
+        <div class="actions"><span class="btn-p">Record decision</span><span class="btn-o">Cancel</span></div>
+        <div class="small">Recorded under your name with the case number. There is no "Identified" or "Match".</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ ADMIN ═══════════════════════════ -->
+<div class="screen" id="s-admin">
+  <div class="topbar-slot"></div>
+  <div class="body">
+    <div class="side-slot" data-mode="admin" data-current="groups"></div>
+    <main class="main">
+      <div class="pad">
+        <h1 class="pagetitle">Groups &amp; Permissions · Investigators</h1>
+        <div class="small" style="margin-bottom:14px">Excerpt: only the new Faces category is drawn; the rest of this screen is unchanged apart from the new chrome</div>
+        <div class="slugcard">
+          <div class="slugcat">QUERY &amp; SESSION</div>
+          <div class="slug"><span class="cb on"></span><div><code>query.run</code><div>Submit queries against active data sources</div></div></div>
+          <div class="slugmore">… unchanged …</div>
+          <div class="slugcat new">FACES <span class="newtag">New</span></div>
+          <div class="slug"><span class="cb"></span><div><code>face.search</code><div>Compare faces and search face descriptions; see the Faces tab</div></div></div>
+          <div class="slug"><span class="cb"></span><div><code>face.enroll</code><div>Index the faces in uploaded photos for matching</div></div></div>
+          <div class="warnbox">Off by default. Grant per agency only after a privacy impact assessment. Every face search, view and decision is audited.</div>
+        </div>
+      </div>
+    </main>
+    <aside class="spec">
+      <h3>Spec notes</h3>
+      <ol>
+        <li><b>Admin is one sidebar entry.</b> Inside, the sidebar becomes the admin menu, with "← Back to search" at the top.</li>
+        <li><b>Appliance</b> lives here and as the status light in the top bar (green OK; amber/red link straight to this page).</li>
+        <li>The admin screens keep their content; only the chrome changes.</li>
+        <li><code>face.search</code> / <code>face.enroll</code> seeded in the same migration as the feature. Until granted, nobody sees the Faces tab.</li>
+      </ol>
+    </aside>
+  </div>
+</div>
+
+<script>
+// ══ ADDENDUM REV 2 ══
+// Every picture on these screens is DRAWN (shapes, no photographs, no real
+// faces). The shell is injected so each screen stays short.
+
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.sbtn').forEach(b =>
+    b.classList.toggle('active', b.getAttribute('onclick') === "show('" + id + "')"));
+  const el = document.getElementById('s-' + id);
+  if (el) el.classList.add('active');
+}
+
+function fitBar() {
+  const bar = document.getElementById('screen-bar');
+  if (bar) document.documentElement.style.setProperty('--bar-h', bar.offsetHeight + 'px');
+}
+window.addEventListener('resize', fitBar);
+
+const TOPBAR = `<header class="topbar">
+  <span class="ham" aria-hidden="true">☰</span><span class="brand">KULOKO</span>
+  <span class="status"><i></i>Appliance OK</span>
+  <span class="icon" title="Notifications">🔔<b>3</b></span><span class="icon" title="Help">?</span>
+  <span class="acct"><span class="av">A</span><span class="who"><b>admin</b><span>Administrator</span></span><span>▾</span></span>
+</header>`;
+
+const HISTORY = [
+  ['TODAY', [['lift3', 'Who was near Lift 3, Oct 18?', 'Answer · 6 photos · 3 documents'], ['skiing', 'Pictures of skiing, Oct 18 evening', '6 photos']]],
+  ['YESTERDAY', [['van', 'Silver van, last seen', 'Answer · 4 documents'], ['uof', 'Use-of-force policy §4.3', 'Answer · 2 documents']]],
+  ['LAST 7 DAYS', [['facecmp', 'Face compare: cctv_0412, face 2', '5 candidates · Case 26-4471'], ['lodge', 'Lodge staff witness statements', 'Answer · 5 documents']]]
+];
+
+function sidebar(mode, current) {
+  if (mode === 'admin') {
+    const items = [['users', 'Users'], ['groups', 'Groups & Permissions'], ['comp', 'Compartments'], ['models', 'Models & Policies'], ['audit', 'Audit Log'], ['appliance', 'Appliance']];
+    return `<nav class="side" aria-label="Admin">
+      <div class="back">← Back to search</div>
+      <div class="grp">ADMIN</div>
+      ${items.map(([k, l]) => `<div class="tool${k === current ? ' cur' : ''}">${l}</div>`).join('')}
+    </nav>`;
+  }
+  const hist = HISTORY.map(([g, rows]) => `<div class="grp">${g}</div>` + rows.map(([k, t, m]) =>
+    `<div class="h${k === current ? ' cur' : ''}"><b>${t}</b><span>${m}</span></div>`).join('')).join('');
+  return `<nav class="side" aria-label="History and tools">
+    <div class="new${current ? ' o' : ''}">+ New search</div>
+    <div class="hsearch">⌕&nbsp; Search your history</div>
+    ${hist}
+    <div class="all">All searches →</div>
+    <div class="tools"><div class="grp" style="padding-top:2px">TOOLS</div>
+      <div class="tool">Documents</div><div class="tool">Prompts</div><div class="tool">Agent Studio</div><div class="tool">Workflow Builder</div>
+      <div class="tool">Admin<em>›</em></div>
+    </div>
+  </nav>`;
+}
+
+// ── drawn scenes ─────────────────────────────────────────────────────────────
+function rng(seed) { let s = seed; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
+let sceneId = 0;
+function skiScene(seed, w = 240, h = 180) {
+  const r = rng(seed);
+  const gid = `sk${seed}_${++sceneId}`;
+  const skies = [['#F6B26B', '#6D7FA8'], ['#E8A87C', '#41527A'], ['#F2C18D', '#5B6C96'], ['#D9A07B', '#2F3E63']];
+  const [s1, s2] = skies[seed % skies.length];
+  const slopeY = h * (0.45 + r() * 0.15);
+  const jacket = ['#C0392B', '#1F6FB2', '#2E8B57', '#E1B12C', '#8E44AD'][seed % 5];
+  const sx = w * (0.3 + r() * 0.4), sy = slopeY + h * (0.15 + r() * 0.15);
+  let trees = '';
+  for (let i = 0; i < 5; i++) {
+    const tx = r() * w, ty = slopeY - 6 + r() * 10, ts = 10 + r() * 14;
+    trees += `<polygon points="${tx},${ty - ts} ${tx - ts / 2},${ty} ${tx + ts / 2},${ty}" fill="#2D4A3E"/>`;
+  }
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s2}"/><stop offset="1" stop-color="${s1}"/></linearGradient></defs>
+    <rect width="${w}" height="${h}" fill="url(#${gid})"/>
+    <polygon points="0,${slopeY} ${w},${slopeY - h * 0.12} ${w},${h} 0,${h}" fill="#EEF2F7"/>
+    ${trees}
+    <line x1="${sx - 14}" y1="${sy + 10}" x2="${sx + 16}" y2="${sy + 4}" stroke="#333" stroke-width="2"/>
+    <rect x="${sx - 5}" y="${sy - 14}" width="10" height="16" rx="3" fill="${jacket}"/>
+    <circle cx="${sx}" cy="${sy - 19}" r="5" fill="#EAD7C3"/>
+  </svg>`;
+}
+
+const FACE_COLOURS = ['#98C4A0', '#E2B48C', '#AAAADC', '#DCC878', '#C896C8', '#8CC8D2'];
+function faceSvg(i, w = 100, h = 100) {
+  const c = FACE_COLOURS[i % FACE_COLOURS.length];
+  return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><rect width="${w}" height="${h}" fill="#D6DCE4"/>
+    <ellipse cx="${w / 2}" cy="${h / 2 + 4}" rx="${w * 0.3}" ry="${h * 0.38}" fill="${c}"/>
+    <circle cx="${w / 2 - w * 0.1}" cy="${h / 2 - 4}" r="${w * 0.035}" fill="#28282F"/>
+    <circle cx="${w / 2 + w * 0.1}" cy="${h / 2 - 4}" r="${w * 0.035}" fill="#28282F"/>
+    <path d="M ${w / 2 - 8} ${h / 2 + 18} q 8 5 16 0" stroke="#28282F" stroke-width="2" fill="none"/></svg>`;
+}
+
+function streetScene(boxes, selected, w = 640, h = 380) {
+  let faces = '', marks = '';
+  boxes.forEach((b, i) => {
+    const c = FACE_COLOURS[b.c];
+    faces += `<rect x="${b.x - b.w * 0.2}" y="${b.y + b.h * 0.9}" width="${b.w * 1.4}" height="${h - b.y - b.h}" rx="8" fill="#3B4A63"/>
+      <ellipse cx="${b.x + b.w / 2}" cy="${b.y + b.h / 2}" rx="${b.w / 2.2}" ry="${b.h / 2.1}" fill="${c}"/>
+      <circle cx="${b.x + b.w * 0.36}" cy="${b.y + b.h * 0.42}" r="${b.w * 0.05}" fill="#28282F"/>
+      <circle cx="${b.x + b.w * 0.64}" cy="${b.y + b.h * 0.42}" r="${b.w * 0.05}" fill="#28282F"/>`;
+    const sel = i === selected, low = b.low;
+    marks += `<rect x="${b.x - 4}" y="${b.y - 4}" width="${b.w + 8}" height="${b.h + 8}" rx="3" fill="none"
+      stroke="${sel ? '#1A56DB' : low ? '#4B5563' : '#0E1A33'}" stroke-width="${sel ? 3 : 2}" ${low ? 'stroke-dasharray="5 4"' : ''}/>
+      <rect x="${b.x - 4}" y="${b.y - 22}" width="${low ? 74 : 18}" height="16" rx="3" fill="${sel ? '#1A56DB' : '#0E1A33'}"/>
+      <text x="${b.x + (low ? 1 : 5)}" y="${b.y - 10}" font-size="11" font-family="Inter" fill="#fff">${i + 1}${low ? ' · Low detail' : ''}</text>`;
+  });
+  const dim = selected === null ? '' : (() => {
+    const b = boxes[selected];
+    return `<path fill="rgba(14,26,51,0.35)" fill-rule="evenodd" d="M0 0 H${w} V${h} H0 Z M${b.x - 4} ${b.y - 4} h${b.w + 8} v${b.h + 8} h-${b.w + 8} Z"/>`;
+  })();
+  return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">
+    <rect width="${w}" height="${h}" fill="#4A5A70"/><rect y="${h * 0.62}" width="${w}" height="${h * 0.38}" fill="#3A4556"/>
+    <rect x="${w * 0.6}" y="20" width="${w * 0.36}" height="${h * 0.45}" fill="#5D6E86"/><rect x="${w * 0.64}" y="40" width="${w * 0.28}" height="22" fill="#E1B12C" opacity=".7"/>
+    ${faces}${dim}${marks}
+    <text x="10" y="${h - 10}" font-size="11" font-family="monospace" fill="#CBD5E1">CAM 04 · 2026-10-18 19:42:10</text></svg>`;
+}
+
+// ── data (fictional) ─────────────────────────────────────────────────────────
+const PHOTOS = [
+  { f: 'slope_cam2_1842.jpg', t: '18:42', m: 102, cls: 'A', cite: '1' },
+  { f: 'northfield_0618_1904.jpg', t: '19:04', m: 124, cls: 'B', cite: '2', comp: 'Operation Northfield' },
+  { f: 'slope_cam2_1712.jpg', t: '17:12', m: 12, cls: 'A' },
+  { f: 'lift3_1748.jpg', t: '17:48', m: 48, cls: 'A' },
+  { f: 'lodge_door_1955.jpg', t: '19:55', m: 175, cls: 'A' },
+  { f: 'lodge_door_2031.jpg', t: '20:31', m: 211, cls: 'A' }
+];
+
+function tile(p, i, withCite) {
+  const chip = p.cls === 'B' ? '<span class="chipB">Protected B</span>' : '<span class="chipA">Protected A</span>';
+  return `<div class="tile"><div class="thumb">${skiScene(i + 3)}</div>
+    <div class="cap">${withCite && p.cite ? `<a class="cite">${p.cite}</a>` : ''}${chip}${p.comp ? `<span class="chipC">${p.comp}</span>` : ''}<span class="t">18 Oct · ${p.t}</span></div></div>`;
+}
+
+const CANDS = [
+  { band: 'Strong', ticks: 3, doc: 'northfield_0618_1904.jpg', chip: '<span class="chipB">Protected B</span> <span class="chipC">Operation Northfield</span>', sub: 'Taken 18 Oct 2026, 7:04 PM · 2 faces in photo', c: 0 },
+  { band: 'Strong', ticks: 3, doc: 'booking_ref_a.png', chip: '<span class="chipA">Protected A</span>', sub: 'Time not recorded · <i>Reference label (from file name) · unverified</i>', c: 0, sel: true },
+  { band: 'Possible', ticks: 2, doc: 'parking_far.png', chip: '<span class="chipC">Unclassified</span>', sub: 'Taken 18 Oct 2026, 9:05 PM · Face is 18 px wide — results will be unreliable.', c: 0 },
+  { band: 'Possible', ticks: 2, doc: 'lobby_cam1_2210.jpg', chip: '<span class="chipA">Protected A</span>', sub: 'Taken 17 Oct 2026, 10:10 PM · 3 faces in photo', c: 5 }
+];
+function cand(c, rank) {
+  const meter = [0, 1, 2].map(i => `<i class="${i < c.ticks ? '' : 'off'}"></i>`).join('');
+  return `<div class="cand${c.sel ? ' sel' : ''}"><div class="rank">${rank}</div><div class="crop">${faceSvg(c.c)}</div>
+    <div><div><span class="meter">${meter}</span><b>${c.band}</b> · <span class="doc">${c.doc}</span></div>
+    <div class="small">${c.chip} · ${c.sub}</div></div><span class="btn-o">Compare</span></div>`;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  fitBar();
+  document.querySelectorAll('.topbar-slot').forEach(el => { el.outerHTML = TOPBAR; });
+  document.querySelectorAll('.side-slot').forEach(el => { el.outerHTML = sidebar(el.dataset.mode, el.dataset.current); });
+
+  document.getElementById('board-photos').innerHTML = PHOTOS.map((p, i) => tile(p, i, true)).join('');
+  document.getElementById('photo-grid').innerHTML = PHOTOS.map((p, i) => tile(p, i, false)).join('');
+  document.getElementById('photo-grid-bg').innerHTML = PHOTOS.map((p, i) => tile(p, i, false)).join('');
+  document.getElementById('strip-track').innerHTML = PHOTOS
+    .map(p => `<span class="dot" style="left:${(p.m / 239) * 100}%" title="${p.f}"></span>`).join('');
+  document.getElementById('viewer-photo').innerHTML = skiScene(3, 560, 420);
+
+  const crowd = [
+    { x: 70, y: 120, w: 70, h: 88, c: 2 }, { x: 210, y: 104, w: 74, h: 92, c: 0 },
+    { x: 350, y: 116, w: 70, h: 88, c: 5 }, { x: 500, y: 168, w: 26, h: 32, c: 1, low: true }
+  ];
+  document.getElementById('probe-stage').innerHTML = streetScene(crowd, 1);
+  document.getElementById('picked-crop').innerHTML = faceSvg(0);
+  document.getElementById('query-crop').innerHTML = faceSvg(0);
+  document.getElementById('cand-strong').innerHTML = CANDS.slice(0, 2).map((c, i) => cand(c, i + 1)).join('');
+  document.getElementById('cand-possible').innerHTML = CANDS.slice(2).map((c, i) => cand(c, i + 3)).join('');
+  document.getElementById('insp-photo').innerHTML = streetScene([{ x: 230, y: 90, w: 180, h: 220, c: 0 }], 0, 640, 380);
+  document.getElementById('cmp-a').innerHTML = faceSvg(0, 250, 250);
+  document.getElementById('cmp-b').innerHTML = faceSvg(0, 250, 250);
+
+  if (location.hash) show(location.hash.slice(1));
+});
+
+</script>
+</body>
+</html>

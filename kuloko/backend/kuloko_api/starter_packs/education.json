@@ -1,0 +1,166 @@
+{
+  "id": "education",
+  "name": "School division",
+  "description": "General and Sensitive levels, teacher, counsellor and principal roles, confidential files for complaints, safeguarding and special needs, and a privacy officer as custodian.",
+  "restricted_cases": true,
+  "levels": [
+    {
+      "code": "UNCLASSIFIED",
+      "display_label": "General",
+      "hidden": false
+    },
+    {
+      "code": "PROTECTED_A",
+      "display_label": "Sensitive",
+      "hidden": false
+    },
+    {
+      "code": "PROTECTED_B",
+      "display_label": "Protected B",
+      "hidden": true
+    },
+    {
+      "code": "PROTECTED_C",
+      "display_label": "Protected C",
+      "hidden": true
+    }
+  ],
+  "labels": [
+    {
+      "key": "curriculum",
+      "label": "Curriculum",
+      "visibility": "open"
+    },
+    {
+      "key": "student-support",
+      "label": "Student Support",
+      "visibility": "need_to_know"
+    },
+    {
+      "key": "staff",
+      "label": "Staff",
+      "visibility": "need_to_know"
+    }
+  ],
+  "roles": [
+    {
+      "name": "Teacher",
+      "description": "Teaching staff: curriculum and general school material.",
+      "levels": [
+        "UNCLASSIFIED"
+      ],
+      "labels": [
+        "curriculum"
+      ],
+      "permissions": [
+        "query.run",
+        "query.history.view",
+        "query.feedback",
+        "source.view",
+        "source.upload",
+        "prompt.use"
+      ]
+    },
+    {
+      "name": "Counsellor",
+      "description": "Student support; may open confidential files.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A"
+      ],
+      "labels": [
+        "curriculum",
+        "student-support"
+      ],
+      "permissions": [
+        "query.run",
+        "query.history.view",
+        "query.feedback",
+        "source.view",
+        "source.upload",
+        "prompt.use",
+        "prompt.create.personal",
+        "agent.run",
+        "documents.compartment",
+        "documents.legalhold",
+        "classification.downgrade",
+        "cases.create"
+      ]
+    },
+    {
+      "name": "Principal",
+      "description": "School leadership; may open confidential files, including staff matters.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A"
+      ],
+      "labels": [
+        "curriculum",
+        "student-support",
+        "staff"
+      ],
+      "permissions": [
+        "query.run",
+        "query.history.view",
+        "query.feedback",
+        "source.view",
+        "source.upload",
+        "prompt.use",
+        "prompt.create.personal",
+        "agent.run",
+        "documents.compartment",
+        "documents.legalhold",
+        "classification.downgrade",
+        "cases.create"
+      ]
+    },
+    {
+      "name": "Privacy Officer",
+      "description": "Custodian of confidential files: sees their codes and the people on them, never their documents.",
+      "levels": [
+        "UNCLASSIFIED",
+        "PROTECTED_A"
+      ],
+      "labels": [],
+      "permissions": [
+        "source.view",
+        "documents.legalhold",
+        "documents.govern",
+        "cases.custodian"
+      ]
+    }
+  ],
+  "case_types": [
+    {
+      "name": "Staff conduct complaint",
+      "review_interval_days": 90,
+      "roles": [
+        "Principal"
+      ]
+    },
+    {
+      "name": "Safeguarding concern",
+      "review_interval_days": 30,
+      "roles": [
+        "Counsellor",
+        "Principal"
+      ]
+    },
+    {
+      "name": "Special-needs file",
+      "review_interval_days": 180,
+      "roles": [
+        "Counsellor",
+        "Principal"
+      ]
+    },
+    {
+      "name": "Student discipline",
+      "review_interval_days": 90,
+      "roles": [
+        "Principal"
+      ]
+    }
+  ],
+  "custodian_role": "Privacy Officer"
+}

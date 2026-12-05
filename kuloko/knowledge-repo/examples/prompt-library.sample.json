@@ -1,0 +1,20 @@
+{
+  "overwrite": true,
+  "prompts": [
+    {
+      "name": "Morning Briefing Digest",
+      "description": "Generate a structured morning briefing digest for command review.",
+      "body": "You are an experienced policy operations analyst. Generate a structured morning briefing digest for [division] for the period ending at [end_time] on [date]. Review all overnight incident reports, duty logs, and alerting items in the knowledge base. Return your briefing as follows:\\n\\nOVERNIGHT SUMMARY\\n- Total incidents logged: [incident_count]\\n- Priority incidents requiring day-shift follow-up: [priority_count]\\n\\nOPEN ITEMS REQUIRING ACTION\\n- List unresolved items from previous shift with assigned owner and deadline\\n\\nWATCH COMMANDER NOTE\\n- End with one concise paragraph summarizing overnight posture in plain language.",
+      "visibility": "shared",
+      "tags": ["Operations", "Briefing", "Shift Handover"],
+      "system": true
+    },
+    {
+      "name": "Interview Transcript Analysis",
+      "description": "Extract key statements, inconsistencies, and follow-up questions.",
+      "body": "Analyze this interview transcript for [subject_name] regarding [interview_topic].\\n\\nTranscript:\\n[transcript_text]\\n\\nReturn:\\n1) Key statements\\n2) Contradictions or inconsistencies\\n3) Suggested follow-up questions",
+      "visibility": "private",
+      "tags": ["Interview", "Analysis"]
+    }
+  ]
+}

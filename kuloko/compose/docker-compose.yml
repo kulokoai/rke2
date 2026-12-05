@@ -1,0 +1,755 @@
+# =============================================================================
+# Kuloko — Docker Compose deployment (ratified appliance runtime)
+# -----------------------------------------------------------------------------
+# Single source of truth for the whole stack (DCK-04). Two networks (DCK-05).
+# Caddy 2 is the ONLY service that publishes host ports (CDY-01..05).
+#
+# This is a faithful 1:1 port of the as-built K3s stack under auto/*.yaml:
+#   - same images / build contexts / service names / env / Node-RED flow
+#   - Redis / MinIO / FastAPI are NOT added (not in the current build)
+#   - known app bugs are replicated, not fixed (see README "Carried-over bugs")
+#
+# Default mode = clean-box (Caddy on 80/443, Ollama owns the GPU, Docling CPU).
+# Layer overrides for the other modes:
+#   alongside-K3s :  -f docker-compose.yml -f docker-compose.alongside.yml
+#   ingest tuning :  -f docker-compose.yml -f docker-compose.ingest.yml
+#   GPU Docling   :  -f docker-compose.yml -f docker-compose.docling-gpu.yml
+# (deploy.sh wires these together; you rarely call compose by hand.)
+# =============================================================================
+
+# Docker json-file log rotation, 100 MB x 5 files, applied to every service (DCK-03).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "100m"
+    max-file: "5"
+
+# Shared service defaults.
+x-svc: &svc
+  restart: unless-stopped
+  logging: *default-logging
+  networks: [kuloko-internal]
+
+networks:
+  # DCK-05: all service-to-service traffic.
+  kuloko-internal:
+    driver: bridge
+  # DCK-05: proxy <-> edge only. Caddy lives here; only the services Caddy
+  # fronts are attached to it in addition to kuloko-internal.
+  kuloko-proxy:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  qdrant_data:
+  ollama_data:
+  docling_data:
+  node_red_data:
+  cxo_ui_data:
+  shared:          # RWX equivalent of pvc-shared (rag-files/* + docling-scratch)
+  caddy_data:
+  caddy_config:
+  # Phase 0 control plane (WP1) — additive, nothing above changed.
+  pgdata:          # kuloko-db (control-plane PostgreSQL; distinct from postgres_data)
+  redisdata:       # redis AOF (sessions survive a restart)
+  miniodata:       # minio object store (reports/exports/uploads/system)
+
+services:
+
+  # ── Reverse proxy — the only service with host ports (CDY-01..05) ──────────
+  caddy:
+    <<: *svc
+    image: caddy:2-alpine
+    container_name: kuloko-caddy
+    networks: [kuloko-proxy]
+    environment:
+      # Caddy needs the externally-visible ports so its HTTP->HTTPS 301 and
+      # redirect math are correct even when host ports are remapped (alongside).
+      CADDY_HTTP_PORT: "${CADDY_HTTP_PORT:-80}"
+      CADDY_HTTPS_PORT: "${CADDY_HTTPS_PORT:-443}"
+    ports:
+      - "${CADDY_HTTP_PORT:-80}:${CADDY_HTTP_PORT:-80}"
+      - "${CADDY_HTTPS_PORT:-443}:${CADDY_HTTPS_PORT:-443}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/certs:/etc/caddy/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - rag-ui
+      - node-red
+
+  # ── Postgres (deployed but the UI does NOT use it as its store — replicate) ─
+  postgres:
+    <<: *svc
+    image: postgres:16-alpine
+    container_name: kuloko-postgres
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:-root}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-password}"
+      POSTGRES_DB: "${POSTGRES_DB:-rag}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  # ── Qdrant vector store (rag-docs: dense 768 Cosine + sparse IDF) ──────────
+  qdrant:
+    <<: *svc
+    image: qdrant/qdrant:v1.17.1
+    container_name: kuloko-qdrant
+    networks: [kuloko-internal, kuloko-proxy]   # fronted by qdrant.rag.local
+    volumes:
+      - qdrant_data:/qdrant/storage
+    # NOTE: the qdrant image ships no shell/curl, so no in-container healthcheck.
+    # Ordering is gated by qdrant-init (curl image) which self-waits then exits.
+
+  # ── Ollama — GPU inference for BOTH embeddings and LLM generation ──────────
+  # On the single physical GPU, Ollama is the SOLE GPU consumer in Compose
+  # (Docling runs CPU). This is the "mode lock" by construction: nothing else
+  # can contend for the card, so no K8s-style time-slicing is needed. See README.
+  ollama:
+    <<: *svc
+    image: ollama/ollama:0.30.7
+    container_name: kuloko-ollama
+    networks: [kuloko-internal, kuloko-proxy]   # fronted by ollama.rag.local
+    environment:
+      OLLAMA_KEEP_ALIVE: "${OLLAMA_KEEP_ALIVE:-30m}"
+      OLLAMA_MAX_QUEUE: "${OLLAMA_MAX_QUEUE:-1024}"
+      OLLAMA_NUM_PARALLEL: "${OLLAMA_NUM_PARALLEL:-6}"
+      # Appliance inference is local-only, including the image vision model.
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ollama_data:/root/.ollama
+    # Standard Compose GPU reservation (NVIDIA Container Toolkit / CDI on WSL).
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
+  # ── Docling (GPU manifest in K8s) — runs CPU-only here so Ollama keeps the GPU.
+  # Service name kept as "docling" for flow compatibility (DOCLING_BASE_URL).
+  # Flip to GPU with docker-compose.docling-gpu.yml (only sane with a 2nd card).
+  docling:
+    <<: *svc
+    image: ghcr.io/docling-project/docling-serve:v1.22.0
+    container_name: kuloko-docling
+    user: "0:0"
+    working_dir: /mnt/data/shared/docling-scratch
+    networks: [kuloko-internal, kuloko-proxy]   # fronted by docling.rag.local
+    environment:
+      DOCLING_SERVE_ENABLE_UI: "false"
+      DOCLING_SERVE_SCRATCH_PATH: /mnt/data/shared/docling-scratch
+      DOCLING_SERVE_SINGLE_USE_RESULTS: "false"
+      GRADIO_ALLOWED_PATHS: /mnt/data/shared
+      GRADIO_TEMP_DIR: /mnt/data/shared/docling-scratch
+      DOCLING_SERVE_ENABLE_REMOTE_SERVICES: "false"
+      # CPU in serve mode (GPU is Ollama's). docling reads DOCLING_DEVICE
+      # (env_prefix DOCLING_ + field device); DOCLING_SERVE_DEVICE is a no-op
+      # kept only for backward grep-compat. NVIDIA_VISIBLE_DEVICES=void also
+      # hides the card so even "auto" can't pick it. Ingest mode can flip this
+      # to cuda via docker-compose.docling-gpu.yml (opt-in; see mode.sh).
+      DOCLING_DEVICE: "cpu"
+      DOCLING_SERVE_DEVICE: "cpu"
+      NVIDIA_VISIBLE_DEVICES: "void"
+      DOCLING_NUM_WORKERS: "${DOCLING_NUM_WORKERS:-8}"
+      OCR_THREADS: "${OCR_THREADS:-8}"
+      OMP_NUM_THREADS: "${OMP_NUM_THREADS:-8}"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"
+    volumes:
+      - docling_data:/mnt/data/docling
+      - shared:/mnt/data/shared
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:5001/health').status==200 else sys.exit(1)\" || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 60s
+
+  # ── Docling CPU replica (DOCLING_CPU_SHARE routes a % of fast-pass here) ───
+  docling-cpu:
+    <<: *svc
+    image: ghcr.io/docling-project/docling-serve:v1.22.0
+    container_name: kuloko-docling-cpu
+    user: "0:0"
+    working_dir: /mnt/data/shared/docling-scratch
+    environment:
+      DOCLING_SERVE_ENABLE_UI: "false"
+      DOCLING_SERVE_SCRATCH_PATH: /mnt/data/shared/docling-scratch
+      DOCLING_SERVE_SINGLE_USE_RESULTS: "false"
+      GRADIO_ALLOWED_PATHS: /mnt/data/shared
+      GRADIO_TEMP_DIR: /mnt/data/shared/docling-scratch
+      DOCLING_SERVE_ENABLE_REMOTE_SERVICES: "false"
+      DOCLING_DEVICE: "cpu"
+      DOCLING_SERVE_DEVICE: "cpu"
+      NVIDIA_VISIBLE_DEVICES: "void"
+      DOCLING_NUM_WORKERS: "${DOCLING_CPU_NUM_WORKERS:-8}"
+      OCR_THREADS: "${OCR_THREADS:-8}"
+      OMP_NUM_THREADS: "${OMP_NUM_THREADS:-8}"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"
+    volumes:
+      - docling_data:/mnt/data/docling
+      - shared:/mnt/data/shared
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:5001/health').status==200 else sys.exit(1)\" || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 60s
+
+  # ── sparse-embed — CPU BM25 sidecar (built locally from sparse-embed/) ─────
+  sparse-embed:
+    <<: *svc
+    build:
+      context: ../sparse-embed
+    image: sparse-embed:latest
+    container_name: kuloko-sparse-embed
+    environment:
+      SPARSE_EMBED_MODEL: "${SPARSE_EMBED_MODEL:-Qdrant/bm25}"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:8080/health').status==200 else sys.exit(1)\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # ── reranker — CPU cross-encoder re-ranking sidecar (built from reranker/) ─
+  # Scores retrieval candidates by true relevance so the context budget is
+  # filled by the re-ranked order, not first-stage near-tie jitter. CPU ONNX:
+  # zero VRAM, no mode-lock involvement. Model baked into the image at build
+  # (sovereignty: no runtime egress). Toggled per-install via the model
+  # catalog row (admin > Models), not here — retrieval fails open to the
+  # RRF order if this service is disabled or down.
+  reranker:
+    <<: *svc
+    build:
+      context: ../reranker
+    image: reranker:latest
+    container_name: kuloko-reranker
+    environment:
+      RERANKER_MODEL: "${RERANKER_MODEL:-Xenova/ms-marco-MiniLM-L-12-v2}"
+      RERANKER_THREADS: "${RERANKER_THREADS:-8}"
+      RERANKER_BATCH_SIZE: "${RERANKER_BATCH_SIZE:-16}"
+    deploy:
+      resources:
+        limits:
+          # Measured peak ~1.1 GiB at batch 16 (60-doc rerank); 3g gives the
+          # onnxruntime arena real headroom — 2g OOM-killed at batch 64.
+          memory: 3g
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:8080/health').status==200 else sys.exit(1)\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # ── pre-ingest — CPU PDF profiler sidecar (built locally from pre-ingest/) ──
+  # Classifies each PDF born-digital (text_fast) vs scanned (ocr) so the flow
+  # routes deterministically. Device-agnostic: OCR device is the flow's choice
+  # (CPU default; GPU opt-in via GPU_DOCLING_ACTIVE / mode-lock).
+  pre-ingest:
+    <<: *svc
+    build:
+      context: ../pre-ingest
+    image: pre-ingest:latest
+    container_name: kuloko-pre-ingest
+    environment:
+      PRE_INGEST_TEXT_MIN_CHARS: "${PRE_INGEST_TEXT_MIN_CHARS:-100}"
+      PRE_INGEST_SCANNED_FRAC: "${PRE_INGEST_SCANNED_FRAC:-0.5}"
+      PRE_INGEST_MAX_PAGES: "${PRE_INGEST_MAX_PAGES:-20}"
+      PRE_INGEST_DETECT_TABLES: "${PRE_INGEST_DETECT_TABLES:-1}"
+      # Fast-path min-text guard: born-digital+no-table docs with fewer extracted
+      # chars than this fall through to Docling instead of indexing near-empty text.
+      PRE_INGEST_FASTPATH_MIN_CHARS: "${PRE_INGEST_FASTPATH_MIN_CHARS:-200}"
+      IMAGE_INGEST_ENABLED: "${IMAGE_INGEST_ENABLED:-1}"
+      IMAGE_OLLAMA_URL: "http://ollama:11434"
+      IMAGE_VISION_MODEL: "${IMAGE_VISION_MODEL:-qwen2.5vl:3b}"
+      IMAGE_INGEST_MAX_BYTES: "${IMAGE_INGEST_MAX_BYTES:-20971520}"
+      IMAGE_INGEST_MAX_PIXELS: "${IMAGE_INGEST_MAX_PIXELS:-20000000}"
+      IMAGE_INGEST_MAX_EDGE: "${IMAGE_INGEST_MAX_EDGE:-1536}"
+      IMAGE_INGEST_MAX_CHARS: "${IMAGE_INGEST_MAX_CHARS:-6000}"
+      IMAGE_INGEST_TIMEOUT_SECONDS: "${IMAGE_INGEST_TIMEOUT_SECONDS:-120}"
+      IMAGE_INGEST_QUEUE_SECONDS: "${IMAGE_INGEST_QUEUE_SECONDS:-1}"
+      IMAGE_INGEST_CONCURRENCY: "${IMAGE_INGEST_CONCURRENCY:-1}"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:8090/health').status==200 else sys.exit(1)\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # ── kuloko-video — Kuloko's video profile (WP-V5 V5-ε) ─────────────────────
+  # The fallback that prepares a video when no verified desktop document came
+  # with it: the desktop app's own video code (windows-client/sidecar) on the
+  # same Docling 2.127, plus ffmpeg, Whisper large-v3-turbo and the face
+  # service's YuNet detector, all baked in at build. kuloko-api's video worker
+  # calls it; nothing else does. Internal only, reads pending/ read-only, CPU
+  # only (the GPU belongs to the mode-lock). Opt-in with the video profile:
+  #   docker compose -p kuloko --profile video up -d kuloko-video
+  # Without it, a video with no verified desktop document fails with its
+  # reason; nothing else changes.
+  kuloko-video:
+    <<: *svc
+    profiles: ["video"]
+    build:
+      context: ..
+      dockerfile: video-worker/Dockerfile
+    image: kuloko-video:latest
+    container_name: kuloko-video
+    volumes:
+      - shared:/mnt/data/shared:ro
+    deploy:
+      resources:
+        limits:
+          # Whisper large-v3-turbo on CPU (~3 GB) plus Docling's VideoPipeline
+          # and one decoded frame stream.
+          memory: 8g
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:8095/health').status==200 else sys.exit(1)\" || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 60s
+
+  # ── static-files — nginx serving /mnt/data/shared assets ───────────────────
+  static-files:
+    <<: *svc
+    image: nginx:alpine
+    container_name: kuloko-static-files
+    networks: [kuloko-internal, kuloko-proxy]   # fronted by files.rag.local
+    volumes:
+      - shared:/usr/share/nginx/html:ro
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+
+  # ── Node-RED — the orchestration flow (ragtiny.json, UNCHANGED) ────────────
+  node-red:
+    <<: *svc
+    image: nodered/node-red:latest
+    container_name: kuloko-node-red
+    user: "0:0"
+    networks: [kuloko-internal, kuloko-proxy]   # fronted by nodered.rag.local + /query,/upload
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=${NODE_RED_HEAP_MB:-11264}"
+      # Service URLs — translated from k8s cluster DNS to Compose service names.
+      # (Flow nodes read these via env.get with .rag.svc.cluster.local fallbacks.)
+      BFF_CALLBACK_URL: "http://rag-ui:3000"
+      DOCLING_BASE_URL: "http://docling:5001"
+      DOCLING_CPU_BASE_URL: "http://docling-cpu:5001"
+      SPARSE_EMBED_URL: "http://sparse-embed:8080"
+      HYBRID_SPARSE_ENABLED: "${HYBRID_SPARSE_ENABLED:-1}"
+      INGESTION_CALLBACK_SECRET: "${INGESTION_CALLBACK_SECRET:?set in .env}"
+      # Retrieval / generation (deploy.sh authoritative defaults).
+      QDRANT_TOP_K: "${QDRANT_TOP_K:-30}"
+      QUERY_MIN_VECTOR_SCORE: "${QUERY_MIN_VECTOR_SCORE:-0.35}"
+      QUERY_KEYWORD_MIN_MATCHES: "${QUERY_KEYWORD_MIN_MATCHES:-2}"
+      OLLAMA_NUM_CTX: "${OLLAMA_NUM_CTX:-8192}"
+      QUERY_NUM_PREDICT: "${QUERY_NUM_PREDICT:-200}"
+      QUERY_NUM_PREDICT_CODE: "${QUERY_NUM_PREDICT_CODE:-1024}"
+      QUERY_MAX_CTX_CHARS: "${QUERY_MAX_CTX_CHARS:-16000}"
+      QUERY_MAX_PER_SOURCE: "${QUERY_MAX_PER_SOURCE:-4}"
+      QUERY_TEMPERATURE: "${QUERY_TEMPERATURE:-0.1}"
+      QUERY_TEMPERATURE_CODE: "${QUERY_TEMPERATURE_CODE:-0.2}"
+      # Models (exact tags the flow references — known embed-tag mismatch kept).
+      OLLAMA_EMBED_MODEL: "${OLLAMA_EMBED_MODEL:-nomic-embed-text:137m-v1.5-fp16}"
+      OLLAMA_CHAT_MODEL_GENERAL: "${OLLAMA_CHAT_MODEL_GENERAL:-qwen2.5:14b-instruct-q4_K_M}"
+      OLLAMA_CHAT_MODEL_CODE: "${OLLAMA_CHAT_MODEL_CODE:-qwen2.5-coder:14b-instruct-q5_K_M}"
+      # Chat history sanitisation.
+      CHAT_HISTORY_MAX_MESSAGES: "${CHAT_HISTORY_MAX_MESSAGES:-6}"
+      CHAT_HISTORY_MAX_CHARS_PER_MSG: "${CHAT_HISTORY_MAX_CHARS_PER_MSG:-800}"
+      CHAT_HISTORY_TOTAL_CHARS: "${CHAT_HISTORY_TOTAL_CHARS:-2400}"
+      # Ingest / chunking (deploy.sh authoritative defaults: 96 / 160, not the
+      # manifest first-boot literals 64 / 128).
+      INGEST_EMBED_BATCH: "${INGEST_EMBED_BATCH:-96}"
+      INGEST_EMBED_BATCH_INTERVAL_SEC: "${INGEST_EMBED_BATCH_INTERVAL_SEC:-0.5}"
+      INGEST_MAX_INFLIGHT: "${INGEST_MAX_INFLIGHT:-160}"
+      INGEST_MAX_FILES_PER_POLL: "${INGEST_MAX_FILES_PER_POLL:-400}"
+      INGEST_DEDUPE_TTL_SEC: "${INGEST_DEDUPE_TTL_SEC:-300}"
+      INGEST_CHUNK_MAX_CHARS: "${INGEST_CHUNK_MAX_CHARS:-1800}"
+      INGEST_CHUNK_OVERLAP_CHARS: "${INGEST_CHUNK_OVERLAP_CHARS:-200}"
+      INGEST_CHUNK_DUAL_MAX_CHARS: "${INGEST_CHUNK_DUAL_MAX_CHARS:-8000}"
+      INGEST_CODE_CHUNK_MAX_CHARS: "${INGEST_CODE_CHUNK_MAX_CHARS:-3000}"
+      INGEST_CODE_CHUNK_OVERLAP_CHARS: "${INGEST_CODE_CHUNK_OVERLAP_CHARS:-400}"
+      INGEST_CODE_CHUNK_DUAL_MAX_CHARS: "${INGEST_CODE_CHUNK_DUAL_MAX_CHARS:-12000}"
+      INGEST_EMBED_MAX_CHARS: "${INGEST_EMBED_MAX_CHARS:-6000}"
+      # Docling routing + OCR.
+      DOCLING_CPU_SHARE: "${DOCLING_CPU_SHARE:-50}"
+      DOCLING_TWO_PASS_OCR: "${DOCLING_TWO_PASS_OCR:-1}"
+      DOCLING_OCR_RETRY_MIN_CHARS: "${DOCLING_OCR_RETRY_MIN_CHARS:-80}"
+      # Pre-ingest profiler sidecar — born-digital (text_fast) vs scanned (ocr)
+      # routing, decided up front instead of guessing by filename hash.
+      PRE_INGEST_URL: "${PRE_INGEST_URL:-http://pre-ingest:8090}"
+      PRE_INGEST_ENABLED: "${PRE_INGEST_ENABLED:-1}"
+      PRE_INGEST_TIMEOUT_MS: "${PRE_INGEST_TIMEOUT_MS:-8000}"
+      # Image enrichment has a separate budget; PDF profiling stays unchanged.
+      IMAGE_INGEST_ENABLED: "${IMAGE_INGEST_ENABLED:-1}"
+      IMAGE_INGEST_MAX_BYTES: "${IMAGE_INGEST_MAX_BYTES:-20971520}"
+      IMAGE_INGEST_MAX_CHARS: "${IMAGE_INGEST_MAX_CHARS:-6000}"
+      IMAGE_INGEST_TIMEOUT_SECONDS: "${IMAGE_INGEST_TIMEOUT_SECONDS:-120}"
+      IMAGE_INGEST_QUEUE_SECONDS: "${IMAGE_INGEST_QUEUE_SECONDS:-1}"
+      # Mode-lock flag: 1 ONLY when ./mode.sh ingest --gpu-docling handed Docling
+      # the GPU. Default 0 (serve) => scanned docs OCR on Docling CPU. GPU-OCR is
+      # opt-in: it gives no speedup on this ~96% CPU-bound pipeline (COMPARISON.md).
+      GPU_DOCLING_ACTIVE: "${GPU_DOCLING_ACTIVE:-0}"
+      # PDF upload routing.
+      PDF_PAGE_SPLIT: "${PDF_PAGE_SPLIT:-conditional}"
+      PDF_SPLIT_MIN_PAGES: "${PDF_SPLIT_MIN_PAGES:-80}"
+      PDF_SPLIT_MAX_MB: "${PDF_SPLIT_MAX_MB:-0}"
+      # /query HTTP node timeouts (ms).
+      QUERY_TIMEOUT_EMBED_MS: "${QUERY_TIMEOUT_EMBED_MS:-180000}"
+      QUERY_TIMEOUT_QDRANT_MS: "${QUERY_TIMEOUT_QDRANT_MS:-60000}"
+      QUERY_TIMEOUT_GENERATE_MS: "${QUERY_TIMEOUT_GENERATE_MS:-600000}"
+    volumes:
+      - node_red_data:/data/node-red
+      - shared:/mnt/data/shared
+      - ../appliance/ragtiny.json:/seed/flows.json:ro
+    # Replaces the K8s seed-flows + install-deps initContainers and the main
+    # container command (apk add qpdf/bash, mkdir shared dirs, npm start).
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /data/node-red
+        # Seed the flow on every boot (matches deploy.sh / configMap seed).
+        cp /seed/flows.json /data/node-red/flows.json
+        [ -f /data/node-red/flows_cred.json ] || echo '{}' > /data/node-red/flows_cred.json
+        # exec nodes need qpdf (PDF split) + bash; flow HTTP needs form-data.
+        apk add --no-cache qpdf bash >/dev/null 2>&1 || true
+        cd /data/node-red && npm install form-data >/dev/null 2>&1 || true
+        mkdir -p /mnt/data/shared/rag-files/pending \
+                 /mnt/data/shared/rag-files/pending-code \
+                 /mnt/data/shared/rag-files/processed \
+                 /mnt/data/shared/rag-files/landing \
+                 /mnt/data/shared/rag-files/failed \
+                 /mnt/data/shared/rag-files/meta \
+                 /mnt/data/shared/docling-scratch
+        exec npm --prefix /usr/src/node-red start -- --userDir /data/node-red
+    depends_on:
+      qdrant-init:
+        condition: service_completed_successfully
+      ollama:
+        condition: service_healthy
+      sparse-embed:
+        condition: service_healthy
+      pre-ingest:
+        condition: service_healthy
+      docling:
+        condition: service_started
+      docling-cpu:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:1880/ >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 40
+      start_period: 60s
+
+  # ── rag-ui — Next.js authenticated BFF/UI (built locally from ui/) ─────────
+  rag-ui:
+    <<: *svc
+    build:
+      context: ../ui
+    image: ragtiny-ui:latest
+    container_name: kuloko-rag-ui
+    networks: [kuloko-internal, kuloko-proxy]   # fronted by query.rag.local /
+    environment:
+      UPLOAD_FORWARD_CONCURRENCY: "4"
+      UPLOAD_CLIENT_CONCURRENCY: "4"
+      UPLOAD_CLIENT_MAX_RETRIES: "10"
+      # No DATABASE_URL / NEXTAUTH_* here: B4 removed Prisma and next-auth from
+      # the image and WP6 moved persistence to kuloko-api (kuloko-db Postgres).
+      # All four were verified unread — zero references anywhere in ui/ or
+      # backend/ outside documentation. ADMIN_SEED_PASSWORD in particular was a
+      # `:?` required secret, so operators had to invent a value nothing read.
+      INGESTION_CALLBACK_SECRET: "${INGESTION_CALLBACK_SECRET:?set in .env}"
+      DEVELOPER_API_BOOTSTRAP_KEY: "${DEVELOPER_API_BOOTSTRAP_KEY:-}"
+      OLLAMA_BASE_URL: "http://ollama:11434"
+      QDRANT_BASE_URL: "http://qdrant:6333"
+      OLLAMA_EMBED_MODEL: "${OLLAMA_EMBED_MODEL:-nomic-embed-text:137m-v1.5-fp16}"
+      NODE_OPTIONS: "--max-old-space-size=${RAG_UI_HEAP_MB:-1536}"
+    volumes:
+      # Retained but no longer a database: the image creates no local DB file
+      # (ui/Dockerfile). Kept mounted because DCK/§7.5 forbids removing volumes,
+      # and an existing install may still hold a pre-WP6 db.sqlite worth keeping
+      # until it has been confirmed migrated.
+      - cxo_ui_data:/data
+      - shared:/mnt/data/shared # rag-files/* — needed for reindex/download to read source bytes
+    depends_on:
+      ollama:
+        condition: service_healthy
+      qdrant-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  # ── Init: qdrant-init (K8s Job -> one-shot service) ────────────────────────
+  # Creates rag-docs (768 Cosine + sparse IDF + text index). Self-waits for
+  # Qdrant. Replicated EXACTLY from auto/19-job-qdrant-init.yaml, including the
+  # behaviour that leaves sparse points not landing (carried-over bug, not fixed).
+  qdrant-init:
+    image: curlimages/curl:latest
+    container_name: kuloko-qdrant-init
+    restart: "no"
+    logging: *default-logging
+    networks: [kuloko-internal]
+    depends_on:
+      qdrant:
+        condition: service_started
+    entrypoint: ["/bin/sh", "/init/qdrant-init.sh"]
+    volumes:
+      - ./init/qdrant-init.sh:/init/qdrant-init.sh:ro
+
+  # ── Init: ollama-pull-models (K8s Job -> one-shot service) ─────────────────
+  # Pulls chat (general+code) + embed models with the EXACT tags the flow uses
+  # (incl. the pinned embed tag — known mismatch kept, not corrected).
+  ollama-pull:
+    image: ollama/ollama:0.30.7
+    container_name: kuloko-ollama-pull
+    restart: "no"
+    logging: *default-logging
+    networks: [kuloko-internal]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: "ollama:11434"
+      IMAGE_INGEST_ENABLED: "${IMAGE_INGEST_ENABLED:-1}"
+      IMAGE_VISION_MODEL: "${IMAGE_VISION_MODEL:-qwen2.5vl:3b}"
+      OLLAMA_SKIP_MODEL_PULL: "${OLLAMA_SKIP_MODEL_PULL:-0}"
+      OLLAMA_CHAT_MODEL_GENERAL: "${OLLAMA_CHAT_MODEL_GENERAL:-qwen2.5:14b-instruct-q4_K_M}"
+      OLLAMA_CHAT_MODEL_CODE: "${OLLAMA_CHAT_MODEL_CODE:-qwen2.5-coder:14b-instruct-q5_K_M}"
+      OLLAMA_EMBED_MODEL: "${OLLAMA_EMBED_MODEL:-nomic-embed-text:137m-v1.5-fp16}"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        if [ "$${OLLAMA_SKIP_MODEL_PULL}" = "1" ]; then
+          echo "Using pre-seeded local models (offline)."
+          exit 0
+        fi
+        echo "Pulling $${OLLAMA_CHAT_MODEL_GENERAL} (general chat)..."
+        ollama pull "$${OLLAMA_CHAT_MODEL_GENERAL}"
+        echo "Pulling $${OLLAMA_CHAT_MODEL_CODE} (code chat)..."
+        ollama pull "$${OLLAMA_CHAT_MODEL_CODE}"
+        echo "Pulling $${OLLAMA_EMBED_MODEL} (embeddings)..."
+        ollama pull "$${OLLAMA_EMBED_MODEL}"
+        if [ "$${IMAGE_INGEST_ENABLED}" != "0" ]; then
+          echo "Pulling local vision model..."
+          ollama pull "$${IMAGE_VISION_MODEL}"
+        fi
+        echo "Model pull complete."
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Phase 0 control plane — data services (WP1, additive only).
+  # Consumed by kuloko-api from WP2 onward; nothing uses them yet.
+  # All internal-network only — no host ports (DCK-05: only Caddy publishes).
+  # ═══════════════════════════════════════════════════════════════════════════
+
+  # ── kuloko-db — control-plane PostgreSQL (users/groups/permissions/audit) ──
+  # Deliberately a SEPARATE instance from the existing `postgres` service
+  # (Mike's, DB `rag`), which stays untouched per the additive rule; coupling
+  # the control plane to a definition we must not modify would be worse than
+  # a second small container. App role `kuloko_api` (non-superuser) is created
+  # on first boot by init/kuloko-db-init.sh; migrations run as kuloko_admin.
+  kuloko-db:
+    <<: *svc
+    image: postgres:16.14-alpine
+    container_name: kuloko-db
+    environment:
+      POSTGRES_USER: kuloko_admin
+      POSTGRES_PASSWORD: "${KULOKO_PG_SUPER_PASSWORD:?set in .env}"
+      POSTGRES_DB: kuloko
+      KULOKO_PG_APP_PASSWORD: "${KULOKO_PG_APP_PASSWORD:?set in .env}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init/kuloko-db-init.sh:/docker-entrypoint-initdb.d/10-kuloko-db-init.sh:ro
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kuloko_admin -d kuloko"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  # ── redis — session store + rate-limit counters (WP3) ──────────────────────
+  # noeviction: a full Redis must fail writes loudly, never silently drop a
+  # session. AOF on so sessions survive a container restart.
+  redis:
+    <<: *svc
+    image: redis:7.4.9-alpine
+    container_name: kuloko-redis
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$KULOKO_REDIS_PASSWORD\" --appendonly yes --maxmemory 192mb --maxmemory-policy noeviction"]
+    environment:
+      KULOKO_REDIS_PASSWORD: "${KULOKO_REDIS_PASSWORD:?set in .env}"
+    volumes:
+      - redisdata:/data
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$KULOKO_REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  # ── minio — object store: reports / exports / uploads / system buckets ─────
+  # Web console disabled in Phase 0 (MINIO_BROWSER=off); operators use
+  # `docker compose exec minio mc ...`. S3 API on 9000, internal only.
+  minio:
+    <<: *svc
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    container_name: kuloko-minio
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: "${KULOKO_MINIO_ROOT_USER:?set in .env}"
+      MINIO_ROOT_PASSWORD: "${KULOKO_MINIO_ROOT_PASSWORD:?set in .env}"
+      MINIO_BROWSER: "off"
+    volumes:
+      - miniodata:/data
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # ── Init: minio-init — one-shot bucket bootstrap (qdrant-init pattern) ─────
+  # Idempotent: --ignore-existing makes re-runs a no-op.
+  minio-init:
+    image: minio/mc:RELEASE.2025-08-13T08-35-41Z
+    container_name: kuloko-minio-init
+    restart: "no"
+    logging: *default-logging
+    networks: [kuloko-internal]
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      KULOKO_MINIO_ROOT_USER: "${KULOKO_MINIO_ROOT_USER:?set in .env}"
+      KULOKO_MINIO_ROOT_PASSWORD: "${KULOKO_MINIO_ROOT_PASSWORD:?set in .env}"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mc alias set kuloko http://minio:9000 "$$KULOKO_MINIO_ROOT_USER" "$$KULOKO_MINIO_ROOT_PASSWORD" >/dev/null
+        mc mb --ignore-existing kuloko/reports kuloko/exports kuloko/uploads kuloko/system
+        echo "MinIO buckets ready: reports exports uploads system"
+
+  # ── Init: qdrant-classified-init — WP1a-1 per-level collections ────────────
+  # Creates rag-unclassified / rag-protected-a/b/c with the SAME vector params
+  # as rag-docs (which stays untouched, mapped to Unclassified). Same one-shot
+  # pattern and image as qdrant-init; idempotent (409 = exists = OK).
+  qdrant-classified-init:
+    image: curlimages/curl:latest
+    container_name: kuloko-qdrant-classified-init
+    restart: "no"
+    logging: *default-logging
+    networks: [kuloko-internal]
+    depends_on:
+      qdrant:
+        condition: service_started
+    entrypoint: ["/bin/sh", "/init/qdrant-classified-init.sh"]
+    volumes:
+      - ./init/qdrant-classified-init.sh:/init/qdrant-classified-init.sh:ro
+
+  # ── Init: kuloko-api-migrate — one-shot Alembic migrations (WP2) ───────────
+  # Runs as kuloko_admin so tables are owned by the admin role and kuloko_api
+  # keeps only its grants (audit_log stays append-only at the DB layer). The
+  # long-running kuloko-api container below NEVER receives the admin password.
+  # Idempotent: re-running "alembic upgrade head" at head is a no-op.
+  kuloko-api-migrate:
+    image: kuloko-api:latest
+    container_name: kuloko-api-migrate
+    restart: "no"
+    logging: *default-logging
+    networks: [kuloko-internal]
+    depends_on:
+      kuloko-db:
+        condition: service_healthy
+    environment:
+      KULOKO_PG_SUPER_PASSWORD: "${KULOKO_PG_SUPER_PASSWORD:?set in .env}"
+      KULOKO_PG_APP_PASSWORD: "${KULOKO_PG_APP_PASSWORD:?set in .env}"
+      KULOKO_REDIS_PASSWORD: "${KULOKO_REDIS_PASSWORD:?set in .env}"
+    command: ["alembic", "upgrade", "head"]
+
+  # ── kuloko-api — FastAPI control plane (WP2 skeleton) ──────────────────────
+  # Pre-ingest sidecar pattern: internal network only, healthcheck, no host
+  # ports. Caddy will front /api/* in WP5; nothing routes to it yet.
+  kuloko-api:
+    <<: *svc
+    build:
+      context: ../backend
+    image: kuloko-api:latest
+    container_name: kuloko-api
+    networks: [kuloko-internal, kuloko-proxy]   # fronted by Caddy /api/* (WP5)
+    volumes:
+      # WP6 mounted this ro for authenticated downloads; OAQ-3's native
+      # finalization (Decision-6 amendment, 2026-07-08) needs rw — kuloko-api
+      # now performs the pending->processed/failed moves itself (Python
+      # shutil, no shell), replacing the flow's finalize tracker.
+      - shared:/mnt/data/shared:rw
+    environment:
+      KULOKO_ENV: "${KULOKO_ENV:-prod}"
+      KULOKO_PG_APP_PASSWORD: "${KULOKO_PG_APP_PASSWORD:?set in .env}"
+      KULOKO_REDIS_PASSWORD: "${KULOKO_REDIS_PASSWORD:?set in .env}"
+      KULOKO_TOTP_ENC_KEY: "${KULOKO_TOTP_ENC_KEY:?set in .env}"
+      # Same shared secret the flow + rag-ui hold (WP6 callback relay).
+      KULOKO_INGESTION_CALLBACK_SECRET: "${INGESTION_CALLBACK_SECRET:?set in .env}"
+      # WP-PV1: accept video uploads (web + Prep). Default off; see
+      # docs/WP-PV1_Video_Appliance_Steps.md before turning it on.
+      KULOKO_VIDEO_INGEST_ENABLED: "${KULOKO_VIDEO_INGEST_ENABLED:-false}"
+      # WP-V5: index the faces seen in videos into the face store. Approved
+      # by Mub 2026-10-30; per agency, off by default (after its own PIA).
+      KULOKO_VIDEO_FACE_INDEX: "${KULOKO_VIDEO_FACE_INDEX:-false}"
+    depends_on:
+      kuloko-api-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      kuloko-db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          # WP-V5: 512m -> 1g. The video worker reads a video's Docling JSON
+          # (capped at 128 MiB, KULOKO_VIDEO_MAX_EXTRACTION_BYTES) to check it
+          # and render its timed text.
+          memory: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:8000/healthz').status==200 else sys.exit(1)\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s

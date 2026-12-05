@@ -1,0 +1,34 @@
+# =============================================================================
+# systemd unit — boot the Kuloko appliance into SERVE mode and keep it healthy.
+#
+# Install (run once, as root):
+#   sudo cp /home/mubuntu/kuloko/compose/kuloko.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now kuloko.service
+#
+# The unit only orchestrates startup ordering; per-service self-healing is the
+# Compose restart policy (restart: unless-stopped) + healthchecks, which keep
+# running even when systemd is idle. On reboot the box always comes up in serve
+# mode (boot-serve.sh forces MODE=serve) — never half-switched into ingest.
+# Switch modes at runtime with ./mode.sh ingest / ./mode.sh serve.
+# =============================================================================
+[Unit]
+Description=Kuloko RAG appliance (Docker Compose, serve mode on boot)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=mubuntu
+Group=mubuntu
+WorkingDirectory=/home/mubuntu/kuloko/compose
+# Bring up in serve mode (placement read from .mode.state).
+ExecStart=/home/mubuntu/kuloko/compose/boot-serve.sh
+# Stop leaves data volumes intact; only tears down containers.
+ExecStop=/usr/bin/docker compose -p kuloko down
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target

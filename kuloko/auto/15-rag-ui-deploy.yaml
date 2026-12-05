@@ -1,0 +1,163 @@
+###############################################
+# CXO UI — Next.js authenticated RAG UI
+# Replaces the static nginx rag-ui.
+# Service name "rag-ui" preserved for ingress compatibility.
+###############################################
+
+# ── Persistent Volume (SQLite database) ─────────────────────────────────────
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-cxo-ui
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-storage
+  hostPath:
+    path: /mnt/data/cxo-ui
+
+---
+# ── Persistent Volume Claim ──────────────────────────────────────────────────
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-cxo-ui
+  namespace: rag
+spec:
+  storageClassName: local-storage
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  volumeName: pv-cxo-ui
+
+---
+# ── Next.js Deployment ───────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-ui
+  namespace: rag
+  labels:
+    app: rag-ui
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: rag-ui
+  template:
+    metadata:
+      labels:
+        app: rag-ui
+    spec:
+      containers:
+        - name: cxo-ui
+          image: ragtiny-ui:latest
+          # Image is built locally and imported into k3s containerd by deploy.sh.
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 3000
+          env:
+            # BFF writes to shared landing/, then POST /ingest/process-landing (no multipart relay).
+            - name: UPLOAD_FORWARD_CONCURRENCY
+              value: "2"
+            - name: UPLOAD_FORWARD_TIMEOUT_MS
+              value: "600000"
+            # Runtime client pacing (read by /api/health/upload — no UI image rebuild required).
+            - name: UPLOAD_CLIENT_CONCURRENCY
+              value: "2"
+            - name: UPLOAD_CLIENT_MAX_RETRIES
+              value: "10"
+            # No DATABASE_URL / HOT_DATABASE_URL / NEXTAUTH_* : the UI has no ORM, no
+            # local database and no next-auth any more (B4 + WP6). Auth, users, audit
+            # and documents live in kuloko-api (kuloko-db Postgres + Redis).
+            # NEXTAUTH_URL / NEXTAUTH_SECRET / ADMIN_SEED_PASSWORD were still injected
+            # here after the refactor; all three are unread (zero references in ui/ or
+            # backend/) and are no longer passed. The cxo-ui-secrets Secret keeps its
+            # nextauth-secret / admin-seed-password entries — removing Secret keys is
+            # not additive-safe and nothing is harmed by their presence.
+            - name: KULOKO_API_URL
+              value: "http://kuloko-api:8000"
+            - name: INGESTION_CALLBACK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: ingestion-callback
+                  key: secret
+            - name: DEVELOPER_API_BOOTSTRAP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: developer-api
+                  key: bootstrap-api-key
+                  optional: true
+            - name: OLLAMA_BASE_URL
+              value: "http://ollama:11434"
+            - name: NODE_RED_INTERNAL_URL
+              value: "http://node-red:1880"
+            - name: QDRANT_BASE_URL
+              value: "http://qdrant:6333"
+            - name: OLLAMA_EMBED_MODEL
+              value: "nomic-embed-text:137m-v1.5-fp16"
+            - name: OLLAMA_CHAT_MODEL_GENERAL
+              value: "qwen2.5:14b-instruct-q4_K_M"
+            - name: OLLAMA_CHAT_MODEL_PHI4
+              value: "phi4:14b-q4_K_M"
+            # Bulk upload + SQLite WAL; 512Mi limit OOMKilled under ~3k-file batches.
+            - name: NODE_OPTIONS
+              value: "--max-old-space-size=1536"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: shared
+              mountPath: /mnt/data/shared
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 90
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "2Gi"
+              cpu: "1"
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pvc-cxo-ui
+        - name: shared
+          persistentVolumeClaim:
+            claimName: pvc-shared
+
+---
+# ── Service (name preserved for ingress compatibility) ───────────────────────
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-ui
+  namespace: rag
+  annotations:
+    # BFF /api/query/stream can block for up to Node-RED's 600s generate + margin.
+    traefik.ingress.kubernetes.io/service.serverstransport: rag-query-long-timeout@kubernetescrd
+spec:
+  type: ClusterIP
+  selector:
+    app: rag-ui
+  ports:
+    - port: 80
+      targetPort: 3000

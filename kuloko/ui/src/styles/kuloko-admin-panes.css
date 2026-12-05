@@ -1,0 +1,1094 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   WP-UX8 (β) — admin list/detail panes, after the wireframe's Groups screen
+   (docs/Kuloko_UI_Prototype_v2_1.html, "SCREEN: GROUP MANAGEMENT").
+
+   Frame: [ list 300px | detail: header / (checklist | rail 320px) ].
+   Each pane scrolls on its own, as in the wireframe; the frame itself is
+   sized to the viewport under the sidebar chrome's top bar.
+
+   Tokens only. No external references — air-gap.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.k-groups {
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-space-3);
+}
+
+.k-groups-pagehead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--k-space-4);
+}
+
+.k-groups-pagehead .k-page-title {
+  margin: 0;
+  color: var(--k-text); /* theme token: legible in dark mode too */
+}
+
+.k-groups-pagehead .k-muted {
+  margin: 2px 0 0;
+  font-size: var(--k-text-sm);
+  color: var(--k-text-muted);
+}
+
+.k-groups-flash {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--k-space-1);
+  max-width: 60%;
+  text-align: right;
+}
+
+.k-groups-flash p {
+  margin: 0;
+}
+
+/* The card is the existing k-card primitive; the panes fill it edge to edge. */
+.k-groups > .k-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.k-groups-frame {
+  display: flex;
+  height: calc(100vh - var(--k-side-top-h, 56px) - 120px);
+  min-height: 520px;
+}
+
+.k-groups-pane-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: var(--k-weight-semi);
+  color: var(--k-text);
+}
+
+.k-groups-count {
+  font-weight: var(--k-weight-normal);
+  color: var(--k-text-muted);
+}
+
+.k-groups-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  font: inherit;
+  font-size: var(--k-text-sm);
+  font-weight: var(--k-weight-medium);
+  color: var(--k-accent);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.k-groups-link:hover {
+  text-decoration: underline;
+}
+
+.k-groups-empty {
+  padding: var(--k-space-4);
+  font-size: var(--k-text-sm);
+}
+
+/* ── Pane 1: group list ──────────────────────────────────────────────── */
+.k-groups-list {
+  width: 300px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--k-border);
+  background: var(--k-surface-raised);
+}
+
+.k-groups-list-head {
+  padding: 14px 16px 8px;
+}
+
+.k-groups-new {
+  display: flex;
+  gap: 6px;
+  padding: 0 16px 12px;
+  border-bottom: 1px solid var(--k-border);
+}
+
+.k-groups-new .k-input {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--k-text-sm);
+}
+
+.k-groups-new .k-btn {
+  white-space: nowrap;
+}
+
+.k-groups-list-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 8px 12px;
+}
+
+.k-groups-search {
+  width: 100%;
+  margin: 8px 0;
+  font-size: var(--k-text-sm);
+}
+
+.k-groups-section {
+  padding: 8px 8px 4px;
+  font-size: 10px;
+  font-weight: var(--k-weight-bold);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--k-text-muted);
+}
+
+.k-groups-card {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-bottom: 3px;
+  padding: 10px;
+  border: 1px solid var(--k-border);
+  border-radius: 7px;
+  background: var(--k-surface-raised);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--k-os-duration-fast, 160ms) ease;
+}
+
+.k-groups-card:hover {
+  background: var(--k-surface-hover);
+}
+
+.k-groups-card.is-selected {
+  border-color: var(--k-accent);
+  background: rgba(58, 123, 213, 0.08);
+}
+
+.k-groups-card-lock {
+  flex-shrink: 0;
+  color: var(--k-text-muted);
+}
+
+.k-groups-card-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.k-groups-card-name {
+  font-size: var(--k-text-sm);
+  font-weight: var(--k-weight-semi);
+  color: var(--k-text);
+}
+
+.k-groups-card-meta {
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+
+/* ── Detail ──────────────────────────────────────────────────────────── */
+.k-groups-detail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.k-groups-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--k-space-4);
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--k-border);
+}
+
+.k-groups-detail-id {
+  min-width: 0;
+}
+
+.k-groups-detail-name {
+  margin: 0;
+  font-family: var(--k-font-heading);
+  font-size: 20px;
+  font-weight: var(--k-weight-bold);
+  color: var(--k-text);
+  overflow-wrap: anywhere;
+}
+
+.k-groups-detail-meta {
+  font-size: var(--k-text-sm);
+  color: var(--k-text-muted);
+}
+
+/* GRP-05: the Rename link sits beside the name; the form replaces both. */
+.k-groups-detail-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.k-groups-rename-btn {
+  flex-shrink: 0;
+}
+
+.k-groups-rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--k-space-2);
+}
+
+.k-groups-rename .k-input:first-child {
+  width: 220px;
+}
+
+.k-groups-rename .k-input:nth-child(2) {
+  width: 320px;
+  max-width: 100%;
+}
+
+.k-groups-rename-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.k-groups-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  flex-shrink: 0;
+}
+
+.k-groups-locked {
+  display: block;
+  margin: 12px 24px 0;
+}
+
+.k-groups-detail-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* ── Pane 2: permission checklist ────────────────────────────────────── */
+.k-groups-perms {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 20px;
+  border-right: 1px solid var(--k-border);
+}
+
+.k-groups-perms-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--k-space-3);
+  margin-bottom: 14px;
+}
+
+.k-groups-bulk {
+  display: flex;
+  gap: 6px;
+}
+
+.k-groups-category {
+  margin-bottom: 12px;
+}
+
+.k-groups-category-head {
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--k-border-subtle);
+  font-size: 10px;
+  font-weight: var(--k-weight-bold);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--k-text-muted);
+}
+
+.k-groups-slug {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.k-groups-slug:hover {
+  background: var(--k-surface-hover);
+}
+
+/* globals.css gives every input `width: 100%` (and a border/padding meant for
+   text fields); checkboxes in these panes must stay checkbox-sized. */
+.k-groups-slug input[type="checkbox"],
+.k-groups-member input[type="checkbox"] {
+  width: auto;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+}
+
+.k-groups-slug input[type="checkbox"] {
+  margin-top: 2px;
+}
+
+.k-groups-rail-block > .k-chip {
+  align-self: flex-start;
+}
+
+.k-groups-slug.is-disabled {
+  opacity: 0.5;
+}
+
+.k-groups-slug.is-fixed {
+  cursor: not-allowed;
+}
+
+.k-groups-slug.is-fixed:hover {
+  background: transparent;
+}
+
+.k-groups-slug-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.k-groups-slug-name {
+  font-size: var(--k-text-sm);
+  font-weight: var(--k-weight-medium);
+  color: var(--k-text);
+}
+
+.k-groups-slug-desc {
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+
+.k-groups-slug-chip {
+  white-space: nowrap;
+}
+
+/* ── Pane 3: access + members rail ───────────────────────────────────── */
+.k-groups-rail {
+  width: 320px;
+  flex-shrink: 0;
+  overflow-y: auto;
+}
+
+.k-groups-rail-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-space-2);
+  padding: 16px;
+  border-bottom: 1px solid var(--k-border);
+}
+
+.k-groups-rail-block:last-child {
+  border-bottom: 0;
+}
+
+.k-groups-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.k-groups-field-label {
+  font-size: var(--k-text-xs);
+  font-weight: var(--k-weight-semi);
+  color: var(--k-text-muted);
+}
+
+.k-groups-field .k-select {
+  width: 100%;
+  font-size: var(--k-text-sm);
+}
+
+.k-groups-compartments {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: var(--k-space-1);
+}
+
+.k-groups-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.k-groups-compartments .k-groups-link {
+  padding-left: 0;
+}
+
+.k-groups-members {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.k-groups-member {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--k-border-subtle);
+  border-radius: 7px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.k-groups-member.is-member {
+  border-color: var(--k-border);
+  background: var(--k-surface-sunken);
+}
+
+.k-groups-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--k-slate);
+  color: #fff;
+  font-size: 10px;
+  font-weight: var(--k-weight-semi);
+}
+
+.k-groups-member.is-member .k-groups-avatar {
+  background: var(--k-blue);
+}
+
+.k-groups-member-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--k-text);
+}
+
+.k-groups-subhead {
+  margin: 10px 0 0;
+  font-size: 13px;
+  font-weight: var(--k-weight-semi);
+  color: var(--k-text);
+}
+
+.k-groups-hint {
+  margin: var(--k-space-1) 0 0;
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+
+/* Narrow windows: see kuloko-responsive.css (container queries on the card,
+   so the sidebar's width is accounted for). */
+
+/* ═══════════════════════════════════════════════════════════════════════
+   WP-UX8 (γ) — the shared admin page frame (Users, Audit, Models,
+   Compartments): AdminPageHeader + an optional toolbar + a table card.
+   The .k-groups-* pane classes above are reused as-is by Compartments —
+   they are the admin list/detail panes, named after the screen that
+   introduced them.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.k-admin-page {
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-space-3);
+}
+
+.k-admin-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--k-space-4);
+  flex-wrap: wrap;
+}
+
+.k-admin-head .k-page-title {
+  margin: 0;
+}
+
+.k-admin-sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--k-text-muted);
+}
+
+.k-admin-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  flex-wrap: wrap;
+}
+
+.k-admin-actions .k-input {
+  width: 220px;
+  font-size: var(--k-text-sm);
+}
+
+.k-admin-flash {
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-space-1);
+}
+
+.k-admin-flash p {
+  margin: 0;
+}
+
+/* Filters / secondary inputs above a table. */
+.k-admin-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  flex-wrap: wrap;
+}
+
+.k-admin-toolbar .k-input,
+.k-admin-toolbar .k-select {
+  width: auto;
+  font-size: var(--k-text-sm);
+}
+
+/* A small inline label before a toolbar control ("From", "To"). */
+.k-admin-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+
+/* A table cell value that is also a filter (audit Actor). */
+.k-admin-linkbtn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: var(--k-accent);
+  cursor: pointer;
+  text-align: left;
+}
+
+.k-admin-linkbtn:hover {
+  text-decoration: underline;
+}
+
+.k-admin-chipx {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* A table that fills its card edge to edge, scrolling sideways if it must. */
+.k-admin-table > .k-card {
+  padding: 0;
+  overflow-x: auto;
+}
+
+.k-admin-table .k-table {
+  width: 100%;
+  margin: 0;
+}
+
+.k-admin-table .k-table th {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--k-text-muted);
+}
+
+.k-admin-table .k-table td {
+  vertical-align: middle;
+}
+
+.k-admin-tablefoot {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  padding: 10px 12px;
+  border-top: 1px solid var(--k-border-subtle);
+  font-size: var(--k-text-sm);
+}
+
+.k-admin-empty {
+  padding: 24px 16px;
+  text-align: center;
+  font-size: var(--k-text-sm);
+  color: var(--k-text-muted);
+}
+
+/* "Name / username" stacked, as the wireframe's user rows. */
+.k-admin-who {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.k-admin-who strong {
+  font-weight: var(--k-weight-semi);
+  color: var(--k-text);
+  white-space: nowrap;
+}
+
+.k-admin-who span {
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+
+.k-admin-rowactions {
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* An inline edit form opened under its row, spanning the whole table. */
+.k-admin-editrow td {
+  background: var(--k-surface-hover);
+  padding: 10px 16px 12px;
+}
+
+/* An inline create / add panel opened from the header's primary button. */
+.k-admin-panel {
+  padding: 14px 16px;
+}
+
+.k-admin-panel h2 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: var(--k-weight-semi);
+  color: var(--k-text);
+}
+
+.k-admin-panel-row {
+  display: flex;
+  gap: var(--k-space-2);
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: var(--k-space-2);
+}
+
+.k-admin-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--k-space-2);
+  margin-top: var(--k-space-2);
+}
+
+.k-admin-note {
+  margin: 0;
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+
+/* Audit: failed events are marked by a left rule as well as the ✗ chip —
+   never colour alone. */
+.k-admin-table .k-row-danger td:first-child {
+  box-shadow: inset 3px 0 0 var(--k-danger);
+}
+
+.k-admin-table tr.is-expandable {
+  cursor: pointer;
+}
+
+.k-admin-table tr.is-expandable:hover td {
+  background: var(--k-surface-hover);
+}
+
+/* Compartments detail: a plain section stack inside the main pane. */
+.k-panes-section + .k-panes-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--k-border-subtle);
+}
+
+.k-panes-section h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: var(--k-weight-semi);
+  color: var(--k-text);
+}
+
+.k-panes-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.k-panes-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--k-border-subtle);
+  font-size: 13px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   WP-UX8 — Documents (IngestPanel) in the admin frame: full width, three
+   plain cards (add / register / pipeline activity), the register table
+   scrolling inside its card, one Actions column.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* .k-os-app caps width at 1100px and gives cards a glass finish; the
+   register needs the room, and these are records, not workspace glass. */
+.k-os-app.k-documents {
+  max-width: none;
+  gap: var(--k-space-3);
+}
+
+.k-documents .k-card {
+  padding: 16px 18px;
+  background: var(--k-surface-raised);
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-lg);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.k-documents-h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: var(--k-weight-semi);
+  color: var(--k-text);
+}
+
+.k-documents-fresh {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: 10px;
+  vertical-align: middle;
+}
+
+.k-documents-fresh .k-chip,
+.k-documents-table .k-chip {
+  white-space: nowrap;
+}
+
+.k-documents-add .k-os-dropzone {
+  margin: 8px 0 0;
+}
+
+/* UI review (2026-11-05): the upload settings inside the centred drop
+   target are a left-aligned form — label above control, one column —
+   instead of centred labels floating over 100%-wide selects. */
+.k-upload-fields {
+  max-width: 640px;
+  margin: 16px auto 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--k-border-subtle, var(--light));
+  text-align: left;
+}
+
+.k-upload-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  text-align: left;
+}
+
+.k-upload-field > label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--slate);
+}
+
+.k-upload-field > select {
+  font-size: 13px;
+  padding: 8px 10px;
+}
+
+.k-upload-field > select[multiple] {
+  padding: 4px;
+}
+
+.k-upload-field > select[multiple] option {
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.k-upload-field-hint {
+  font-size: 12px;
+}
+
+.k-upload-fields-note {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 4px 0 0;
+}
+
+.k-upload-gap {
+  display: block;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0 0 12px;
+  text-align: left;
+}
+
+.k-documents-toolbar {
+  margin-bottom: 10px;
+}
+
+.k-documents-toolbar .k-input[type="search"] {
+  width: 240px;
+}
+
+.k-documents-count {
+  margin-left: auto;
+  font-size: var(--k-text-sm);
+  color: var(--k-text-muted);
+  white-space: nowrap;
+}
+
+.k-documents-tablewrap {
+  overflow-x: auto;
+  margin: 0 -18px -16px;
+  border-top: 1px solid var(--k-border-subtle);
+}
+
+.k-documents-tablewrap .k-table {
+  width: 100%;
+  margin: 0;
+}
+
+.k-documents-tablewrap .k-table th {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--k-text-muted);
+  white-space: nowrap;
+}
+
+.k-documents-tablewrap .k-table th:first-child,
+.k-documents-tablewrap .k-table td:first-child {
+  padding-left: 18px;
+}
+
+.k-documents-tablewrap .k-table td {
+  vertical-align: middle;
+}
+
+/* The document name is what people scan for: give it room before the
+   narrower columns, so long filenames wrap less and their chips stay
+   beside them. */
+.k-documents-table td:first-child {
+  min-width: 220px;
+}
+
+.k-documents-actions-h {
+  text-align: right;
+}
+
+.k-documents-actions {
+  justify-content: flex-end;
+}
+
+.k-documents-actions .k-btn {
+  text-decoration: none;
+}
+
+.k-documents-events-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--k-space-3);
+  margin-bottom: 8px;
+}
+
+.k-documents-events-head .k-documents-h2 {
+  margin: 0 auto 0 0;
+}
+
+/* UI-01: rows per page, beside the count. */
+.k-documents-pagesize {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--k-text-sm);
+  color: var(--k-text-muted);
+  white-space: nowrap;
+}
+
+/* UI-04: chosen files wait here, with what they will be uploaded as, until
+   the uploader presses Upload. */
+.k-docs-review {
+  margin: 12px auto 0;
+  max-width: 640px;
+  text-align: left;
+  padding: 12px 14px;
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-md, 10px);
+  background: var(--k-surface);
+}
+.k-docs-review h3 {
+  margin: 0 0 8px;
+  font-size: var(--k-text-sm);
+}
+.k-docs-review-files {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  font-size: 13px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.k-docs-review-files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--k-border-subtle);
+}
+.k-docs-review-files .k-docs-review-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.k-docs-review-files .k-docs-review-size {
+  color: var(--k-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.k-docs-review-settings {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.k-docs-review-settings dt {
+  color: var(--k-text-muted);
+}
+.k-docs-review-settings dd {
+  margin: 0;
+}
+.k-docs-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* UI-03 / WP-AC2 (δ): the Replace it / Keep both dialog. */
+.k-docs-replace-item {
+  border: 0;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.k-docs-replace-item legend {
+  font-weight: 600;
+  color: var(--k-text);
+  padding: 0;
+}
+.k-docs-replace-match {
+  margin: 4px 0;
+}
+.k-docs-replace-list {
+  list-style: none;
+  padding-left: 0 !important;
+}
+.k-docs-replace-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+/* ── Row actions menu (components/ui/RowActionsMenu.tsx) ─────────────── */
+.k-rowmenu {
+  position: fixed;
+  z-index: 70;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--k-surface-raised);
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-lg);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+}
+
+.k-rowmenu-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 7px 10px;
+  border-radius: var(--k-radius-md);
+  color: var(--k-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.k-rowmenu-item:hover:not(:disabled),
+.k-rowmenu-item:focus-visible {
+  background: var(--k-surface-hover);
+}
+
+.k-rowmenu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.k-rowmenu-item.is-separated {
+  margin-top: 4px;
+  border-top: 1px solid var(--k-border-subtle);
+  border-radius: 0 0 var(--k-radius-md) var(--k-radius-md);
+  padding-top: 9px;
+}
+
+.k-rowmenu-item.is-danger {
+  color: var(--k-danger);
+}
+
+.k-rowmenu-item.is-danger:hover:not(:disabled) {
+  background: var(--k-danger-bg);
+}
+
+.k-rowmenu-btn {
+  white-space: nowrap;
+}
+
+/* Demo polish: Users is a table again at desktop width (stacks below 980px).
+   Its five row buttons wrap onto two lines rather than running off the
+   right edge; the last-login column keeps one line. */
+.k-usr-actions {
+  flex-wrap: wrap;
+  white-space: normal;
+  max-width: 300px;
+}

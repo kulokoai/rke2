@@ -1,0 +1,2030 @@
+[
+    {
+        "id": "46cb20a269d8ac49",
+        "type": "tab",
+        "label": "ragtiny",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "009ed8e2861c3f85",
+        "type": "inject",
+        "z": "46cb20a269d8ac49",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "60",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 140,
+        "y": 40,
+        "wires": [
+            [
+                "8a840bf55d70b167"
+            ]
+        ]
+    },
+    {
+        "id": "8a840bf55d70b167",
+        "type": "exec",
+        "z": "46cb20a269d8ac49",
+        "command": "ls -1 /mnt/data/shared/rag-files/pending",
+        "addpay": "",
+        "append": "",
+        "useSpawn": "false",
+        "timer": "",
+        "winHide": false,
+        "oldrc": false,
+        "name": "",
+        "x": 370,
+        "y": 40,
+        "wires": [
+            [
+                "ba85b2bd571cfa5b"
+            ],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "ba85b2bd571cfa5b",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "function 2",
+        "func": "const raw = (msg.payload || \"\").trim();\nif (!raw) {\n    node.warn(\"No files in pending\");\n    return null;\n}\nconst files = raw.split(\"\\n\").filter(f => f.trim() !== \"\");\nmsg.files = files;\nnode.status({ fill: \"blue\", shape: \"dot\", text: `${files.length} file(s)` });\nmsg.payload = msg.files;\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 580,
+        "y": 40,
+        "wires": [
+            [
+                "7a54d1f7f9460378"
+            ]
+        ]
+    },
+    {
+        "id": "7a54d1f7f9460378",
+        "type": "split",
+        "z": "46cb20a269d8ac49",
+        "name": "",
+        "splt": "\\n",
+        "spltType": "str",
+        "arraySplt": 1,
+        "arraySpltType": "len",
+        "stream": false,
+        "addname": "",
+        "property": "payload",
+        "x": 730,
+        "y": 40,
+        "wires": [
+            [
+                "rrr001ratelimit"
+            ]
+        ]
+    },
+    {
+        "id": "f6ccd67155eac7a5",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "function 1",
+        "func": "const filename = (msg.payload || '').toString().trim();\nif (!filename || filename.includes('/') || filename.includes('..')) {\n    node.warn('[ingest] skip invalid pending filename: ' + JSON.stringify(msg.payload));\n    return null;\n}\nconst lockKey = '_ingestInflight_' + filename;\nconst prev = flow.get(lockKey);\nconst INFLIGHT_MS = 25 * 60 * 1000;\nif (prev && (Date.now() - prev) < INFLIGHT_MS) {\n    node.warn('[ingest] skip (already in flight): ' + filename);\n    return null;\n}\nflow.set(lockKey, Date.now());\nmsg._ingestLockKey = lockKey;\nmsg.filename = filename;\nmsg.filepath = `/mnt/data/shared/rag-files/pending/${filename}`;\nmsg.processed = `/mnt/data/shared/rag-files/processed/${filename}`;\nnode.warn('[ingest] read file: ' + msg.filepath);\nmsg.payload = msg.filepath;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 900,
+        "y": 40,
+        "wires": [
+            [
+                "7d318716ea34ab0f",
+                "cb_set_queued"
+            ]
+        ]
+    },
+    {
+        "id": "7d318716ea34ab0f",
+        "type": "file in",
+        "z": "46cb20a269d8ac49",
+        "name": "Read file",
+        "filename": "filepath",
+        "filenameType": "msg",
+        "format": "",
+        "chunk": false,
+        "sendError": false,
+        "encoding": "none",
+        "allProps": false,
+        "x": 1080,
+        "y": 40,
+        "wires": [
+            [
+                "rt_set_strategy_pending"
+            ]
+        ]
+    },
+    {
+        "id": "51bbf359af917365",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "function 3",
+        "func": "const boundary = '----FormBoundary' + Math.random().toString(36).substr(2);\n\nconst header = Buffer.from(\n    `--${boundary}\\r\\n` +\n    `Content-Disposition: form-data; name=\"files\"; filename=\"${msg.filename}\"\\r\\n` +\n    `Content-Type: application/octet-stream\\r\\n\\r\\n`\n);\n\n// Enable OCR so scanned/image PDFs yield text.\nconst footer = Buffer.from(\n    `\\r\\n--${boundary}\\r\\n` +\n    `Content-Disposition: form-data; name=\"options\"\\r\\n\\r\\n` +\n    `{\"to_formats\":[\"md\"],\"do_ocr\":true,\"image_export_mode\":\"embedded\",\"include_images\":true}` +\n    `\\r\\n--${boundary}--\\r\\n`\n);\n\nmsg.payload = Buffer.concat([header, msg.payload, footer]);\nmsg.headers = { 'Content-Type': `multipart/form-data; boundary=${boundary}` };\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 220,
+        "y": 200,
+        "wires": [
+            [
+                "0c52117d087235f8"
+            ]
+        ]
+    },
+    {
+        "id": "38079377e45ff2b2",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": true,
+        "headers": [],
+        "x": 590,
+        "y": 200,
+        "wires": [
+            [
+                "ae2f9ee6c144894e"
+            ]
+        ]
+    },
+    {
+        "id": "0c52117d087235f8",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "function 4",
+        "func": "const doclingBase = (env.get(\"DOCLING_BASE_URL\") || \"http://docling.rag.svc.cluster.local:5001\").replace(/\\/$/, \"\");\nmsg.url = `${doclingBase}/v1/convert/file/async`;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 200,
+        "wires": [
+            [
+                "38079377e45ff2b2",
+                "cb_set_extracting"
+            ]
+        ]
+    },
+    {
+        "id": "0c44494232696f63",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "function 5",
+        "func": "if (!msg.payload || !msg.payload.task_id) {\n    node.error(\"Docling did not return a task_id: \" + JSON.stringify(msg.payload));\n    return [null, msg];\n}\nmsg.task_id = msg.payload.task_id;\nnode.status({ fill: \"yellow\", shape: \"ring\", text: `task: ${msg.task_id}` });\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 800,
+        "y": 200,
+        "wires": [
+            [
+                "1254ff648116074f"
+            ],
+            [
+                "eee101prepfailed"
+            ]
+        ]
+    },
+    {
+        "id": "60fe313073feb66d",
+        "type": "switch",
+        "z": "46cb20a269d8ac49",
+        "name": "",
+        "property": "payload.task_status",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "success",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "failure",
+                "vt": "str"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 3,
+        "x": 650,
+        "y": 320,
+        "wires": [
+            [
+                "d68bea7c31dee806"
+            ],
+            [
+                "rrr002failuredbg",
+                "eee101prepfailed"
+            ],
+            [
+                "1254ff648116074f"
+            ]
+        ]
+    },
+    {
+        "id": "1254ff648116074f",
+        "type": "delay",
+        "z": "46cb20a269d8ac49",
+        "name": "",
+        "pauseType": "delay",
+        "timeout": "5",
+        "timeoutUnits": "seconds",
+        "rate": "1",
+        "nbRateUnits": "1",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "allowrate": false,
+        "outputs": 1,
+        "x": 980,
+        "y": 240,
+        "wires": [
+            [
+                "1fb7fdfcb3a4aeeb"
+            ]
+        ]
+    },
+    {
+        "id": "24915cb5fa04258a",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "",
+        "method": "GET",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": true,
+        "headers": [],
+        "x": 450,
+        "y": 320,
+        "wires": [
+            [
+                "cdea1905641af627"
+            ]
+        ]
+    },
+    {
+        "id": "1fb7fdfcb3a4aeeb",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "function 6",
+        "func": "const doclingBase = (env.get(\"DOCLING_BASE_URL\") || \"http://docling.rag.svc.cluster.local:5001\").replace(/\\/$/, \"\");\nmsg.url = `${doclingBase}/v1/status/poll/${msg.task_id}`;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 260,
+        "y": 320,
+        "wires": [
+            [
+                "24915cb5fa04258a"
+            ]
+        ]
+    },
+    {
+        "id": "sss001statusretry",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "retry on ECONNREFUSED",
+        "func": "const maxRetries = 6;\n// msg.error is set by HTTP request node when senderr=true\nconst err = msg.error || {};\nconst code = err.code || (err.cause && err.cause.code) || \"\";\n\nif (code === \"ECONNREFUSED\" || code === \"ECONNRESET\") {\n    msg._statusRetries = (msg._statusRetries || 0) + 1;\n    if (msg._statusRetries <= maxRetries) {\n        node.warn(`status poll ${code}, retry ${msg._statusRetries}/${maxRetries}`);\n        // Send back into existing delay/poll loop\n        return [msg, null];\n    }\n    node.error(`status poll failed after ${maxRetries} retries (${code}): ` + (err.message || JSON.stringify(err)), msg);\n    msg._statusPollGaveUp = true;\n    return [null, msg];\n}\n\n// Non-ECONNREFUSED/ECONNRESET errors: send to failure handler so files don't get stuck.\nnode.error(\"status poll error: \" + (err.message || JSON.stringify(err)), msg);\nmsg._statusPollGaveUp = true;\nreturn [null, msg];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 460,
+        "y": 380,
+        "wires": [
+            [
+                "1254ff648116074f"
+            ],
+            [
+                "eee101prepfailed"
+            ]
+        ]
+    },
+    {
+        "id": "44e862c6c2fd2ab2",
+        "type": "debug",
+        "z": "46cb20a269d8ac49",
+        "name": "debug 3",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1200,
+        "y": 480,
+        "wires": []
+    },
+    {
+        "id": "0a49205974d6a136",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "",
+        "method": "GET",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": true,
+        "headers": [],
+        "x": 930,
+        "y": 340,
+        "wires": [
+            [
+                "0ef066d25335f7f2"
+            ]
+        ]
+    },
+    {
+        "id": "0ef066d25335f7f2",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "node 13",
+        "func": "const p = msg.payload || {};\n// Docling sometimes returns document in slightly different shapes.\n// Try several fallbacks.\nlet doc = p.document || p.doc || p;\n\nif (!doc) {\n    node.warn(\"No document object in payload; keys=\" + JSON.stringify(Object.keys(p)));\n    return [null, msg];\n}\n\nconst filename = doc.filename || msg.filename || \"unknown\";\n\nlet text = doc.md_content || doc.text || doc.content || \"\";\ntext = (text || \"\").toString();\n\nif (!text.trim()) {\n    node.warn(\"No md_content/text for file: \" + filename);\n    return [null, msg];\n}\n\n/* PDF_IMAGE_EXTRACT_V1 */\n// Extract embedded base64 images BEFORE stripping. Each match becomes a\n// separate downstream message on output 3 so the image-caption subflow\n// can ingest it as a child asset linked to this parent doc.\nconst extractedImages = [];\n{\n  const re = /data:image\\/([a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\\r\\n]+)/g;\n  let mm;\n  while ((mm = re.exec(text)) !== null) {\n    const mimeSub = String(mm[1] || 'png').toLowerCase();\n    const b64 = String(mm[2] || '').replace(/[\\r\\n]+/g, '');\n    if (b64.length < 64) continue;  // skip placeholders / 1x1 pixels\n    const extMap = { jpeg: 'jpg', 'svg+xml': 'svg' };\n    const ext = (extMap[mimeSub] || mimeSub).replace(/[^a-z0-9]/g, '');\n    extractedImages.push({ b64, mime: 'image/' + mimeSub, ext });\n    if (extractedImages.length >= 20) break; // hard cap per parent doc\n  }\n}\n// Strip huge embedded base64 images like: data:image/png;base64,....\n// Keeps text content but avoids sending multi-MB blobs to embeddings/Qdrant.\ntext = text.replace(/data:image\\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\\r\\n]+/g, \"[image omitted]\");\n\nmsg.source_file = filename;\n\ntext = text\n  .replace(/\\r\\n/g, \"\\n\")\n  .replace(/\\n{3,}/g, \"\\n\\n\")\n  .trim();\n\n// Dual indexing for short docs: full-doc + small chunks (retrieval + aggregation)\nconst MAX = 1800;\nconst OVERLAP = 200;\nconst blocks = text.split(/\\n\\n+/).map(b => b.trim()).filter(Boolean);\n\nfunction pushWithOverlap(out, chunk) {\n  const c = chunk.trim();\n  if (!c) return;\n  if (!out.length) { out.push(c); return; }\n  const prev = out[out.length - 1];\n  const tail = prev.slice(Math.max(0, prev.length - OVERLAP));\n  out.push((tail + \"\\n\" + c).trim());\n}\n\nif (text.length <= 8000) {\n  const smallChunks = [];\n  let cur = \"\";\n  for (const b of blocks) {\n    const next = cur ? (cur + \"\\n\\n\" + b) : b;\n    if (next.length <= MAX) { cur = next; continue; }\n    if (cur) { pushWithOverlap(smallChunks, cur); cur = \"\"; }\n    if (b.length > MAX) {\n      for (let i = 0; i < b.length; i += (MAX - OVERLAP)) {\n        pushWithOverlap(smallChunks, b.slice(i, i + MAX));\n      }\n    } else { cur = b; }\n  }\n  if (cur) pushWithOverlap(smallChunks, cur);\n  const full = { t: text, full: true };\n  const fragments = smallChunks.map(c => ({ t: c, full: false }));\n  msg.payload = [full, ...fragments];\n  node.warn(`Dual: 1 full + ${fragments.length} fragments from ${filename} (${text.length} chars)`);\n  const _imgMsgs = extractedImages.map(function(im){ return { payload: im, parent_source: msg.source_file }; });\nreturn [msg, null, _imgMsgs];\n}\n\n// Block-based chunking only for long docs\nconst chunks = [];\nlet cur = \"\";\nfor (const b of blocks) {\n  const next = cur ? (cur + \"\\n\\n\" + b) : b;\n  if (next.length <= MAX) { cur = next; continue; }\n  if (cur) { pushWithOverlap(chunks, cur); cur = \"\"; }\n  if (b.length > MAX) {\n    for (let i = 0; i < b.length; i += (MAX - OVERLAP)) {\n      pushWithOverlap(chunks, b.slice(i, i + MAX));\n    }\n  } else { cur = b; }\n}\nif (cur) pushWithOverlap(chunks, cur);\nmsg.payload = chunks.map(c => ({ t: c, full: false }));\nnode.warn(`Chunks: ${chunks.length} from ${filename}`);\nconst _imgMsgs = extractedImages.map(function(im){ return { payload: im, parent_source: msg.source_file }; });\nreturn [msg, null, _imgMsgs];",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1120,
+        "y": 340,
+        "wires": [
+            [
+                "aaa001splitchunks",
+                "44e862c6c2fd2ab2",
+                "cb_set_embedding"
+            ],
+            [
+                "eee101prepfailed"
+            ],
+            [
+                "rt_pdf_image_save"
+            ]
+        ]
+    },
+    {
+        "id": "cdea1905641af627",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "function 8",
+        "func": "if (msg.payload && typeof msg.payload.task_status !== \"undefined\") {\n    msg.task_status = msg.payload.task_status;\n} else if (typeof msg.task_status !== \"undefined\") {\n    msg.task_status = msg.task_status;\n} else {\n    msg.task_status = \"unknown\";\n}\n// Do not node.warn on every poll while Docling is still working (pending spams logs).\nif (msg.task_status !== \"pending\") {\n    node.warn(\"task_status: \" + msg.task_status);\n}\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 500,
+        "y": 500,
+        "wires": [
+            [
+                "60fe313073feb66d"
+            ]
+        ]
+    },
+    {
+        "id": "ae2f9ee6c144894e",
+        "type": "change",
+        "z": "46cb20a269d8ac49",
+        "name": "",
+        "rules": [
+            {
+                "t": "delete",
+                "p": "headers",
+                "pt": "msg"
+            },
+            {
+                "t": "delete",
+                "p": "url",
+                "pt": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 760,
+        "y": 140,
+        "wires": [
+            [
+                "0c44494232696f63"
+            ]
+        ]
+    },
+    {
+        "id": "d68bea7c31dee806",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "inspect",
+        "func": "const doclingBase = (env.get(\"DOCLING_BASE_URL\") || \"http://docling.rag.svc.cluster.local:5001\").replace(/\\/$/, \"\");\nmsg.url = `${doclingBase}/v1/result/${msg.task_id}`;\nnode.warn(\"statusCode=\" + msg.statusCode + \n          \" task_id=\" + msg.task_id + \n          \" keys=\" + JSON.stringify(Object.keys(msg.payload || {})));\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 740,
+        "y": 460,
+        "wires": [
+            [
+                "0a49205974d6a136"
+            ]
+        ]
+    },
+    {
+        "id": "aaa001splitchunks",
+        "type": "split",
+        "z": "46cb20a269d8ac49",
+        "name": "split chunks",
+        "splt": "\\n",
+        "spltType": "str",
+        "arraySplt": 1,
+        "arraySpltType": "len",
+        "stream": false,
+        "addname": "",
+        "property": "payload",
+        "x": 300,
+        "y": 600,
+        "wires": [
+            [
+                "aaa001embedratelimit"
+            ]
+        ]
+    },
+    {
+        "id": "aaa001embedratelimit",
+        "type": "delay",
+        "z": "46cb20a269d8ac49",
+        "name": "5 chunks / second",
+        "pauseType": "rate",
+        "timeout": "5",
+        "timeoutUnits": "seconds",
+        "rate": "5",
+        "nbRateUnits": "1",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "allowrate": false,
+        "outputs": 1,
+        "x": 510,
+        "y": 560,
+        "wires": [
+            [
+                "aaa002buildembedreq"
+            ]
+        ]
+    },
+    {
+        "id": "aaa002buildembedreq",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "build embed req",
+        "func": "delete msg.headers;\nconst ollamaBase = (env.get(\"OLLAMA_BASE_URL\") || \"http://ollama:11434\").replace(/\\/$/, \"\");\nmsg.url = `${ollamaBase}/api/embeddings`;\nconst p = msg.payload;\nmsg.chunk_text = (p && typeof p === 'object' && p.t) ? p.t : p;\nmsg.chunk_type = (p && typeof p === 'object' && p.full) ? 'full' : 'fragment';\n// CHUNK_TYPE_FROM_OBJECT\nif (p && typeof p === 'object' && p.type) msg.chunk_type = p.type;\nmsg.chunk_text = (msg.chunk_text || '').toString();\n// nomic-embed-text max ~8192 tokens; CJK/dense text can exceed that in <8k chars.\nconst EMBED_MAX_CHARS = 6000;\nif (msg.chunk_text.length > EMBED_MAX_CHARS) {\n  node.warn('Embedding input truncated: ' + msg.chunk_text.length + ' -> ' + EMBED_MAX_CHARS + ' chars');\n  msg.chunk_text = msg.chunk_text.slice(0, EMBED_MAX_CHARS);\n}\nmsg.payload = { model: \"nomic-embed-text\", prompt: msg.chunk_text };\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 500,
+        "y": 600,
+        "wires": [
+            [
+                "aaa003ollamaembed"
+            ]
+        ]
+    },
+    {
+        "id": "aaa003ollamaembed",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "ollama embed",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 700,
+        "y": 600,
+        "wires": [
+            [
+                "aaa004buildqdrant"
+            ]
+        ]
+    },
+    {
+        "id": "aaa004buildqdrant",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "build qdrant req",
+        "func": "delete msg.headers;\nconst qdrantBase = (env.get(\"QDRANT_BASE_URL\") || \"http://qdrant:6333\").replace(/\\/$/, \"\");\nmsg.url = `${qdrantBase}/collections/rag-docs/points`;\nconst emb = msg.payload.embedding;\nif (!emb) { node.error(\"No embedding: \" + JSON.stringify(msg.payload)); return null; }\nconst uid = Date.now() * 1000 + (msg.parts ? msg.parts.index : 0);\nconst pointPayload = {\n    text: msg.chunk_text,\n    source: msg.source_file,\n    chunk_index: msg.parts ? msg.parts.index : 0,\n    chunk_type: msg.chunk_type || 'fragment'\n};\n// Extended fields for image-caption chunks: lets the BFF / build-prompt node\n// partition hits and resolve a downloadable asset for the [IMG-n] manifest.\n// All fields are optional — non-image chunks keep the original payload shape.\nconst im = msg.image_meta || null;\nif (im && typeof im === 'object') {\n    pointPayload.media_kind = im.media_kind || 'image';\n    if (im.asset_id) pointPayload.asset_id = im.asset_id;\n    if (im.mime_type) pointPayload.mime_type = im.mime_type;\n    if (typeof im.byte_size === 'number') pointPayload.byte_size = im.byte_size;\n    if (typeof im.width === 'number') pointPayload.width = im.width;\n    if (typeof im.height === 'number') pointPayload.height = im.height;\n    if (typeof im.page_number === 'number') pointPayload.page_number = im.page_number;\n    if (im.parent_source) pointPayload.parent_source = im.parent_source;\n    if (im.caption) pointPayload.caption = im.caption;\n}\nmsg.payload = { points: [{ id: uid, vector: emb, payload: pointPayload }]};\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 920,
+        "y": 600,
+        "wires": [
+            [
+                "aaa005qdrantupsert"
+            ]
+        ]
+    },
+    {
+        "id": "aaa005qdrantupsert",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "qdrant upsert",
+        "method": "PUT",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 1140,
+        "y": 600,
+        "wires": [
+            [
+                "aaa006debugqdrant",
+                "eee001checklast"
+            ]
+        ]
+    },
+    {
+        "id": "aaa006debugqdrant",
+        "type": "debug",
+        "z": "46cb20a269d8ac49",
+        "name": "qdrant result",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1340,
+        "y": 600,
+        "wires": []
+    },
+    {
+        "id": "bbb001injectinit",
+        "type": "inject",
+        "z": "46cb20a269d8ac49",
+        "name": "Create Qdrant Collection",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 200,
+        "y": 760,
+        "wires": [
+            [
+                "bbb002createcoll"
+            ]
+        ]
+    },
+    {
+        "id": "bbb002createcoll",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "set collection body",
+        "func": "const qdrantBase = (env.get(\"QDRANT_BASE_URL\") || \"http://qdrant:6333\").replace(/\\/$/, \"\");\nmsg.url = `${qdrantBase}/collections/rag-docs`;\nmsg.payload = { vectors: { size: 768, distance: \"Cosine\" } };\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 430,
+        "y": 760,
+        "wires": [
+            [
+                "bbb003putcoll"
+            ]
+        ]
+    },
+    {
+        "id": "bbb003putcoll",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "PUT rag-docs collection",
+        "method": "PUT",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 660,
+        "y": 760,
+        "wires": [
+            [
+                "bbb003b_create_text_index"
+            ]
+        ]
+    },
+    {
+        "id": "bbb003b_create_text_index",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "create text payload index",
+        "func": "const qdrantBase = (env.get(\"QDRANT_BASE_URL\") || \"http://qdrant:6333\").replace(/\\/$/, \"\");\nmsg.url = `${qdrantBase}/collections/rag-docs/index`;\nmsg.payload = { field_name: \"text\", field_schema: \"text\" };\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 920,
+        "y": 760,
+        "wires": [
+            [
+                "bbb003c_put_index"
+            ]
+        ]
+    },
+    {
+        "id": "bbb003c_put_index",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "PUT text index",
+        "method": "PUT",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 1140,
+        "y": 760,
+        "wires": [
+            [
+                "bbb004debugcoll"
+            ]
+        ]
+    },
+    {
+        "id": "bbb004debugcoll",
+        "type": "debug",
+        "z": "46cb20a269d8ac49",
+        "name": "collection result",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 880,
+        "y": 760,
+        "wires": []
+    },
+    {
+        "id": "ccc001deleteinject",
+        "type": "inject",
+        "z": "46cb20a269d8ac49",
+        "name": "Delete Qdrant Collection",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 200,
+        "y": 860,
+        "wires": [
+            [
+                "ccc0015setdeleteurl"
+            ]
+        ]
+    },
+    {
+        "id": "ccc0015setdeleteurl",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "set delete collection url",
+        "func": "const qdrantBase = (env.get(\"QDRANT_BASE_URL\") || \"http://qdrant:6333\").replace(/\\/$/, \"\");\nmsg.url = `${qdrantBase}/collections/rag-docs`;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 250,
+        "y": 900,
+        "wires": [
+            [
+                "ccc002deletereq"
+            ]
+        ]
+    },
+    {
+        "id": "ccc002deletereq",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "DELETE rag-docs",
+        "method": "DELETE",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 430,
+        "y": 860,
+        "wires": [
+            [
+                "ccc003deletedebug"
+            ]
+        ]
+    },
+    {
+        "id": "ccc003deletedebug",
+        "type": "debug",
+        "z": "46cb20a269d8ac49",
+        "name": "delete result",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 640,
+        "y": 860,
+        "wires": []
+    },
+    {
+        "id": "eee001checklast",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "last chunk? mv file",
+        "func": "if (!msg.parts || msg.parts.index !== msg.parts.count - 1) return null;\nconst src = msg.filepath;\nconst dst = msg.processed;\nif (!src || !dst) { node.warn('mv skipped: filepath/processed not set on msg'); return null; }\n\n// IMPORTANT: exec runs `bash -lc <arg>`; <arg> must be ONE string argument.\n// Wrap the whole command in single quotes so bash gets it as one command string.\nconst processedDir = '/mnt/data/shared/rag-files/processed';\nconst cmd = `mkdir -p \"${processedDir}\" && mv \"${src}\" \"${dst}\" 2>/dev/null || true`;\nmsg.payload = `'${cmd.replace(/'/g, \"'\\\\''\")}'`;\n\nnode.status({ fill: 'yellow', shape: 'ring', text: 'moving ' + src.split('/').pop() });\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 300,
+        "y": 700,
+        "wires": [
+            [
+                "eee002mvexec"
+            ]
+        ]
+    },
+    {
+        "id": "eee002mvexec",
+        "type": "exec",
+        "z": "46cb20a269d8ac49",
+        "command": "bash -lc",
+        "addpay": "payload",
+        "append": "",
+        "useSpawn": "false",
+        "timer": "",
+        "winHide": false,
+        "oldrc": false,
+        "name": "mv to processed",
+        "x": 520,
+        "y": 700,
+        "wires": [
+            [
+                "eee005movedmsg"
+            ],
+            [
+                "eee004stderrdbg"
+            ],
+            []
+        ]
+    },
+    {
+        "id": "eee005movedmsg",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "format moved message",
+        "func": "if (msg._ingestLockKey) flow.set(msg._ingestLockKey, null);\n\nconst src = msg.filepath;\nconst dst = msg.processed;\nconst name = (src || \"\").split('/').pop() || (dst || \"\").split('/').pop() || \"(unknown)\";\nmsg.payload = `MOVED: ${name} -> processed/`;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 710,
+        "y": 700,
+        "wires": [
+            [
+                "eee003donedebug",
+                "cb_set_indexed"
+            ]
+        ]
+    },
+    {
+        "id": "eee003donedebug",
+        "type": "debug",
+        "z": "46cb20a269d8ac49",
+        "name": "file moved",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 720,
+        "y": 700,
+        "wires": []
+    },
+    {
+        "id": "fff001httpin",
+        "type": "http in",
+        "z": "46cb20a269d8ac49",
+        "name": "POST /query",
+        "url": "/query",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 140,
+        "y": 1000,
+        "wires": [
+            [
+                "fff002extractquery"
+            ]
+        ]
+    },
+    {
+        "id": "fff002extractquery",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "extract query",
+        "func": "delete msg.headers;\nconst acceptHdr = (msg.req && msg.req.headers && (msg.req.headers.accept || msg.req.headers.Accept)) || '';\nmsg.streamMode = /text\\/event-stream/i.test(acceptHdr);\nif (msg.streamMode && msg.res && msg.res._res) {\n  try {\n    msg.res._res.setHeader('Content-Type', 'text/event-stream');\n    msg.res._res.setHeader('Cache-Control', 'no-cache, no-transform');\n    msg.res._res.setHeader('Connection', 'keep-alive');\n    msg.res._res.setHeader('X-Accel-Buffering', 'no');\n    msg.res._res.write('data: ' + JSON.stringify({type:'stage',name:'received',ts:Date.now()}) + '\\n\\n');\n  } catch (sseErr) { node.warn('SSE init failed: ' + sseErr.message); msg.streamMode = false; }\n}\nconst ollamaBase = (env.get(\"OLLAMA_BASE_URL\") || \"http://ollama:11434\").replace(/\\/$/, \"\");\nmsg.url = `${ollamaBase}/api/embeddings`;\nconst inPayload = msg.payload;\nmsg.query_opts = {};\nmsg.output_format = 'default';\n\nif (inPayload && typeof inPayload === 'object' && !Array.isArray(inPayload)) {\n  msg.query = inPayload.q || inPayload.query || '';\n  const topKRaw = inPayload.top_k ?? inPayload.topK;\n  const topK = Number.parseInt((topKRaw ?? '').toString(), 10);\n  if (Number.isFinite(topK) && topK > 0) msg.query_opts.top_k = topK;\n  if (typeof inPayload.use_7b === 'boolean') msg.query_opts.use_7b = inPayload.use_7b;\n  const cm = (inPayload.chat_model || inPayload.chatModel || '').toString().toLowerCase();\n  if (cm === '3b' || cm === '7b' || cm === '14b') msg.query_opts.chat_model = cm;\n  const of = (inPayload.output_format || inPayload.outputFormat || '').toString().toLowerCase();\n  if (of === 'dashboard') msg.output_format = 'dashboard';\n} else {\n  msg.query = inPayload;\n}\n\nif (msg.output_format === 'dashboard') {\n  const preStrip = (msg.query || '').toString();\n  const stripped = preStrip.replace(/\\n+You are a dashboard generator\\.[\\s\\S]*$/i, '').trim();\n  if (stripped !== preStrip.trim()) node.warn('extract query: stripped legacy dashboard schema block before embedding');\n  msg.query = stripped;\n}\n\nmsg.query = (msg.query || '').toString().trim().replace(/\\s+/g, ' ').replace(/[“”‘’]/g, '\"').replace(/[–—]/g, '-');\nif (!msg.query) { msg.payload = {error:\"no query\"}; node.error(\"no query\"); return null; }\nmsg.payload = { model: \"nomic-embed-text\", prompt: msg.query };\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 330,
+        "y": 1000,
+        "wires": [
+            [
+                "fff003ollamaembed"
+            ]
+        ]
+    },
+    {
+        "id": "fff003ollamaembed",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "embed query",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 520,
+        "y": 1000,
+        "wires": [
+            [
+                "fff004buildqdrantsearch"
+            ]
+        ]
+    },
+    {
+        "id": "fff004buildqdrantsearch",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "build qdrant search",
+        "func": "delete msg.headers;\nif (msg.streamMode && msg.res && msg.res._res) {\n  try { msg.res._res.write('data: ' + JSON.stringify({type:'stage',name:'embedded',ts:Date.now()}) + '\\n\\n'); } catch(e) {}\n}\nconst p = msg.payload || {};\nconst emb = p.embedding || p.embeddings;\nif (!emb || !Array.isArray(emb)) {\n    node.error(\"No embedding for query (payload=\" + JSON.stringify(p) + \")\");\n    return [null, null];\n}\n\nconst qdrantBase = (env.get(\"QDRANT_BASE_URL\") || \"http://qdrant:6333\").replace(/\\/$/, \"\");\n\nconst opts = msg.query_opts || {};\nconst isDashboard = msg.output_format === 'dashboard';\nconst q = (msg.query || \"\").toString().toLowerCase();\nconst isBillingTotal = !isDashboard && /(how much|total|sum|overall|combined|grand total)/.test(q) && /(bill|billed|billing|invoice|amount|due)/.test(q);\n\nconst parsedTopK = Number.parseInt((env.get(\"QDRANT_TOP_K\") || \"30\").toString(), 10);\nconst envTopK = Number.isFinite(parsedTopK) && parsedTopK > 0 ? parsedTopK : 30;\nconst reqTopK = Number.isFinite(opts.top_k) && opts.top_k > 0 ? opts.top_k : null;\nlet topK = reqTopK || envTopK;\nif (isDashboard && topK < 60) topK = 60;\n\nif (isBillingTotal) {\n  const broadLimit = Math.min(Math.max(topK * 200, 30000), 200000);\n  msg.qdrant_mode = \"scroll\";\n  msg.url = `${qdrantBase}/collections/rag-docs/points/scroll`;\n  msg.payload = { limit: broadLimit, with_payload: true, with_vector: false };\n  return [msg, null];\n}\n\nconst stopwords = new Set(['what','are','the','is','a','an','of','to','in','for','on','with','at','by','from']);\nconst tokens = q.replace(/[^a-z0-9@.\\s-]/gi, ' ').split(/\\s+/).filter(t => t.length >= 2 && !stopwords.has(t));\nconst vecPayload = { vector: emb, limit: topK, with_payload: true };\nconst keywordFilter = tokens.length ? { filter: { should: tokens.map(t => ({ key: \"text\", match: { text: t } })) } } : {};\nconst kwPayload = Object.assign({}, vecPayload, keywordFilter);\n\nconst m1 = Object.assign({}, msg);\nconst m2 = Object.assign({}, msg);\nm1.qdrant_mode = \"search\";\nm1.url = `${qdrantBase}/collections/rag-docs/points/search`;\nm1.payload = vecPayload;\nm2.qdrant_mode = \"search\";\nm2.url = `${qdrantBase}/collections/rag-docs/points/search`;\nm2.payload = kwPayload;\nreturn [m1, m2];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 720,
+        "y": 1000,
+        "wires": [
+            [
+                "fff005qdrantsearch"
+            ],
+            [
+                "fff005qdrantsearch_kw"
+            ]
+        ]
+    },
+    {
+        "id": "fff005qdrantsearch",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "qdrant search",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 940,
+        "y": 980,
+        "wires": [
+            [
+                "fff005_switch_scroll_or_join"
+            ]
+        ]
+    },
+    {
+        "id": "fff005qdrantsearch_kw",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "qdrant search keyword",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 940,
+        "y": 1020,
+        "wires": [
+            [
+                "fff005_join_hybrid"
+            ]
+        ]
+    },
+    {
+        "id": "fff005_switch_scroll_or_join",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "scroll or join",
+        "func": "if (msg.qdrant_mode === 'scroll') {\n  if (msg.streamMode && msg.res && msg.res._res) {\n    const raw = (msg.payload && msg.payload.result) || msg.payload || [];\n    const pts = Array.isArray(raw) ? raw : (raw.points || []);\n    try { msg.res._res.write('data: ' + JSON.stringify({type:'stage',name:'retrieved',count:pts.length,ts:Date.now()}) + '\\n\\n'); } catch(e) {}\n  }\n  return [msg, null];\n}\nreturn [null, msg];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1180,
+        "y": 980,
+        "wires": [
+            [
+                "fff006buildprompt"
+            ],
+            [
+                "fff005_join_hybrid"
+            ]
+        ]
+    },
+    {
+        "id": "fff005_join_hybrid",
+        "type": "join",
+        "z": "46cb20a269d8ac49",
+        "name": "join hybrid",
+        "mode": "custom",
+        "property": "payload",
+        "propertyType": "msg",
+        "key": "",
+        "timeout": 45,
+        "count": 2,
+        "x": 1180,
+        "y": 1040,
+        "wires": [
+            [
+                "fff005_merge_rrf"
+            ]
+        ]
+    },
+    {
+        "id": "fff005_merge_rrf",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "merge RRF",
+        "func": "let parts = msg.parts;\nif (!parts && Array.isArray(msg.payload)) parts = msg.payload.map(p => ({ payload: p }));\nif (!parts) parts = [msg];\nconst K = 60;\nconst scores = new Map();\nfor (let i = 0; i < parts.length; i++) {\n  const m = parts[i];\n  const raw = (m.payload && m.payload.result) || m.payload || [];\n  const pts = Array.isArray(raw) ? raw : (raw.points || []);\n  pts.forEach((p, rank) => {\n    const id = p.id;\n    if (!scores.has(id)) scores.set(id, { point: p, rrf: 0 });\n    scores.get(id).rrf += 1 / (K + rank + 1);\n  });\n}\nconst merged = [...scores.values()].sort((a, b) => b.rrf - a.rrf).map(x => x.point);\nconst reqTopK = parts[0]?.query_opts?.top_k;\nconst topK = (Number.isFinite(reqTopK) && reqTopK > 0) ? Math.min(Math.max(reqTopK, 30), 300) : 150;\nmsg.payload = { result: merged.slice(0, topK) };\nmsg.query = (parts[0] && parts[0].query) || msg.query;\nmsg.query_opts = (parts[0] && parts[0].query_opts) || msg.query_opts;\nif (parts[0] && typeof parts[0].streamMode === 'boolean') msg.streamMode = parts[0].streamMode;\nif (parts[0] && parts[0].res) msg.res = parts[0].res;\nif (parts[0] && parts[0].req) msg.req = parts[0].req;\nif (msg.streamMode && msg.res && msg.res._res) {\n  try { msg.res._res.write('data: ' + JSON.stringify({type:'stage',name:'retrieved',count:msg.payload.result.length,ts:Date.now()}) + '\\n\\n'); } catch(e) {}\n}\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1400,
+        "y": 1040,
+        "wires": [
+            [
+                "fff006buildprompt"
+            ]
+        ]
+    },
+    {
+        "id": "fff006buildprompt",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "build prompt",
+        "func": "delete msg.headers;\nconst ollamaBase = (env.get(\"OLLAMA_BASE_URL\") || \"http://ollama:11434\").replace(/\\/$/, \"\");\nmsg.url = `${ollamaBase}/api/generate`;\nconst rawResult = (msg.payload && msg.payload.result) ? msg.payload.result : [];\nconst results = Array.isArray(rawResult) ? rawResult : (rawResult && Array.isArray(rawResult.points) ? rawResult.points : []);\nconst isDashboard = msg.output_format === 'dashboard';\nconst qLower = (msg.query || \"\").toString().toLowerCase();\nconst isBillingTotal = !isDashboard && /(how much|total|sum|overall|combined|grand total)/.test(qLower) && /(bill|billed|billing|invoice|amount|due)/.test(qLower);\n\nfunction toNum(v) {\n  const n = Number(v);\n  return Number.isFinite(n) ? n : null;\n}\nfunction scoreLine(lineLower) {\n  let s = 0;\n  if (/(amount due|total due|invoice total|balance due|total payable|amount payable)/.test(lineLower)) s += 10;\n  if (/(total|amount|due|balance|invoice)/.test(lineLower)) s += 2;\n  if (/(subtotal|tax|gst|pst|qst|vat|discount|shipping|freight|paid|payment received)/.test(lineLower)) s -= 4;\n  return s;\n}\nfunction extractAmountCandidates(text, isFull) {\n  const out = [];\n  if (!text) return out;\n  const currency = /\\$?\\s*-?\\d{1,3}(?:,\\d{3})*(?:\\.\\d{2})/g;\n  const lines = text.split(/\\n+/);\n  for (const lineRaw of lines) {\n    const line = lineRaw.trim();\n    if (!line) continue;\n    const lc = line.toLowerCase();\n    const baseScore = scoreLine(lc);\n    if (baseScore <= 0) continue;\n    const matches = line.match(currency) || [];\n    for (const m of matches) {\n      const cleaned = m.replace(/[$,\\s]/g, '');\n      const n = toNum(cleaned);\n      if (n !== null) out.push({ value: n, line, score: baseScore, full: !!isFull });\n    }\n  }\n  return out;\n}\nfunction fmtMoney(n) {\n  return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\n}\n\nconst opts = msg.query_opts || {};\nlet MODEL = \"qwen2.5:3b\";\nconst cm = (opts.chat_model || '').toString().toLowerCase();\nif (cm === '7b') MODEL = \"qwen2.5:7b\";\nelse if (cm === '14b') MODEL = \"qwen2.5:14b\";\nelse if (typeof opts.use_7b === 'boolean' && opts.use_7b) MODEL = \"qwen2.5:7b\";\nmsg.model = MODEL;\nlet maxCtxChars = 16000;\nconst genOpts = { temperature: 0.1, num_predict: 260 };\nif (cm === '3b') {\n  genOpts.temperature = 0.45;\n  genOpts.num_predict = 360;\n}\nif (cm === '14b') {\n  maxCtxChars = 10000;\n  genOpts.num_ctx = 3072;\n  genOpts.num_predict = 360;\n  genOpts.temperature = 0.25;\n  genOpts.top_p = 0.9;\n  genOpts.repeat_penalty = 1.05;\n}\nif (isDashboard) {\n  if (cm === '3b') node.warn('dashboard mode requested with 3b: output quality may be poor');\n  maxCtxChars = Math.min(maxCtxChars, 10000);\n  genOpts.temperature = 0.2;\n  genOpts.num_predict = 1500;\n  genOpts.num_ctx = Math.max(genOpts.num_ctx || 0, 6144);\n}\n\nif (isBillingTotal) {\n  const bySource = new Map();\n  const invoiceLike = /(invoice|inv|remittance|statement|microzen|msi)/i;\n  for (const r of results) {\n    const src = (r.payload && r.payload.source) ? r.payload.source : 'unknown';\n    const text = (r.payload && r.payload.text) ? String(r.payload.text) : '';\n    const isFull = (r.payload && r.payload.chunk_type) === 'full';\n    if (!text) continue;\n    if (!invoiceLike.test(src)) continue;\n    if (!bySource.has(src)) bySource.set(src, []);\n    bySource.get(src).push(...extractAmountCandidates(text, isFull));\n  }\n  const perSource = [];\n  for (const [src, vals] of bySource.entries()) {\n    if (!vals.length) continue;\n    vals.sort((a, b) => (b.full ? 1 : 0) - (a.full ? 1 : 0) || (b.score - a.score) || (b.value - a.value));\n    perSource.push({ source: src, value: vals[0].value });\n  }\n  const total = perSource.reduce((acc, x) => acc + x.value, 0);\n  msg.direct_answer = perSource.length ? `Total billed amount across ${perSource.length} invoice(s): ${fmtMoney(total)}` : 'Not found in provided context.';\n  msg.direct_sources = perSource.map(x => x.source);\n  node.warn(`deterministic billing total: invoices=${perSource.length} points=${results.length}`);\n}\n\nif (!isBillingTotal && !isDashboard && results.length === 0) {\n  msg.direct_answer = 'No matching documents.';\n  return [null, msg];\n}\nif (isDashboard && results.length === 0) {\n  msg.direct_answer = JSON.stringify({ type: 'dashboard', id: 'dash-empty', title: 'No matching documents', executiveSummary: 'No documents in the index matched this question.', widgets: [{ id: 'w-empty', type: 'text', title: 'No data', content: 'No matching documents were found for this dashboard request.' }], layout: { type: 'grid', columns: 1 } });\n  msg.dashboard_id = 'dash-empty';\n  return [null, msg];\n}\n\nconst MAX_PER_SOURCE = 4;\nconst MAX_CTX_CHARS = maxCtxChars;\nconst bySrcCount = new Map();\nconst limited = [];\nfor (const r of results) {\n  const src = (r.payload && r.payload.source) ? r.payload.source : 'unknown';\n  const c = (bySrcCount.get(src) || 0) + 1;\n  bySrcCount.set(src, c);\n  if (c <= MAX_PER_SOURCE) limited.push(r);\n}\nmsg.retrieved_sources = Array.from(new Set(limited.map(function(r){return (r.payload && r.payload.source) ? r.payload.source : null;}).filter(Boolean)));\nconst _bestScore = new Map();\nfor (const r of limited) {\n  const _s = (r.payload && r.payload.source) ? r.payload.source : null;\n  if (!_s) continue;\n  const _sc = (typeof r.score === 'number') ? r.score : 0;\n  const _prev = _bestScore.get(_s);\n  if (_prev === undefined || _sc > _prev) _bestScore.set(_s, _sc);\n}\nmsg.retrieved_sources_scored = Array.from(_bestScore.entries()).map(function(e){return {source: e[0], score: e[1]};});\n/* IMAGE_PARTITION_V1 */\nconst _MAX_IMG = Math.max(1, parseInt(env.get('MAX_IMAGE_HITS') || '6', 10));\nconst textHits = [];\nconst imageHitsAll = [];\nfor (const r of limited) {\n  const ck = (r.payload && r.payload.chunk_type) ? String(r.payload.chunk_type) : '';\n  if (ck === 'image_caption') imageHitsAll.push(r); else textHits.push(r);\n}\nimageHitsAll.sort(function(a,b){ return (b.score||0) - (a.score||0); });\nconst _imgSeen = new Set();\nconst imageHits = [];\nfor (const r of imageHitsAll) {\n  const s = (r.payload && r.payload.source) ? r.payload.source : null;\n  if (!s || _imgSeen.has(s)) continue;\n  _imgSeen.add(s);\n  imageHits.push(r);\n  if (imageHits.length >= _MAX_IMG) break;\n}\nmsg.image_manifest = {};\nlet _imgTok = 0;\nconst imageManifestLines = [];\nfor (const r of imageHits) {\n  _imgTok += 1;\n  const p = r.payload || {};\n  const meta = {\n    token: _imgTok,\n    assetId: p.asset_id || null,\n    source: p.source || null,\n    caption: p.caption || null,\n    mimeType: p.mime_type || null,\n    width: (typeof p.width === 'number') ? p.width : null,\n    height: (typeof p.height === 'number') ? p.height : null,\n    parentDocumentId: null,\n    parentSource: p.parent_source || null,\n    pageNumber: (typeof p.page_number === 'number') ? p.page_number : null\n  };\n  msg.image_manifest[String(_imgTok)] = meta;\n  const capRaw = meta.caption ? String(meta.caption) : '';\n  const capLine = capRaw ? (' caption=\"' + capRaw.replace(/\"/g, '\\\\\"') + '\"') : '';\n  const pageLine = (meta.pageNumber !== null) ? (' page=' + meta.pageNumber) : '';\n  imageManifestLines.push('[IMG-' + _imgTok + '] source=' + (meta.source || 'unknown') + pageLine + capLine);\n}\nconst imagesBlock = imageManifestLines.length ? ('\\nAVAILABLE IMAGES (cite as [IMG-n]):\\n' + imageManifestLines.join('\\n') + '\\n') : '';\nlet ctxLen = 0;\nconst chunks = [];\nfor (const r of textHits) {\n  const src = (r.payload && r.payload.source) ? r.payload.source : 'unknown';\n  const idx = (r.payload && typeof r.payload.chunk_index !== 'undefined') ? r.payload.chunk_index : '?';\n  const t = (r.payload && r.payload.text) ? String(r.payload.text) : '';\n  const block = t ? `SOURCE: ${src} CHUNK: ${idx}\\n${t}` : '';\n  if (!block || ctxLen + block.length > MAX_CTX_CHARS) continue;\n  chunks.push(block);\n  ctxLen += block.length;\n}\nconst ctx = chunks.join(\"\\n\\n---\\n\\n\");\nif (!ctx) {\n  if (isDashboard) {\n    msg.direct_answer = JSON.stringify({ type: 'dashboard', id: 'dash-empty', title: 'No matching documents', executiveSummary: 'No documents in the index matched this question.', widgets: [{ id: 'w-empty', type: 'text', title: 'No data', content: 'No matching documents were found for this dashboard request.' }], layout: { type: 'grid', columns: 1 } });\n    msg.dashboard_id = 'dash-empty';\n  } else {\n    msg.direct_answer = 'No matching documents.';\n  }\n  return [null, msg];\n}\n\nif (isDashboard) {\n  const dashId = 'dash-' + Math.random().toString(36).slice(2, 10);\n  msg.dashboard_id = dashId;\n  msg.requestTimeout = parseInt((env.get('QUERY_TIMEOUT_GENERATE_MS') || '600000').toString(), 10);\n  const dashboardPrompt = [\n    'You are a dashboard generator for an on-prem RAG appliance.',\n    'Use context snippets plus any explicit figures or categories in the user question. Do not invent beyond those sources.',\n    'Respond with STRICT JSON ONLY. No markdown, no commentary, no code fences.',\n    '',\n    'Schema:',\n    '{',\n    '  \"type\": \"dashboard\",',\n    '  \"id\": \"' + dashId + '\",',\n    '  \"title\": \"string\",',\n    '  \"executiveSummary\": \"string (1-2 sentences)\",',\n    '  \"widgets\": [',\n    '    {',\n    '      \"id\": \"string\",',\n    '      \"type\": \"chart\" | \"kpi\" | \"table\" | \"text\",',\n    '      \"chartType\": \"bar\" | \"line\" | \"pie\" | \"area\" | \"doughnut\" | \"radar (only when type=chart)\",',\n    '      \"title\": \"string\",',\n    '      \"data\": [],',\n    '      \"xKey\": \"string\",',\n    '      \"yKey\": \"string\",',\n    '      \"config\": {},',\n    '      \"value\": \"string (kpi only)\",',\n    '      \"change\": \"string (kpi only)\",',\n    '      \"trend\": \"up\" | \"down\" | \"neutral (kpi only)\",',\n    '      \"headers\": [\"string (table only)\"],',\n    '      \"rows\": [[\"any (table only)\"]],',\n    '      \"content\": \"string (text only)\"',\n    '    }',\n    '  ],',\n    '  \"layout\": { \"type\": \"grid\", \"columns\": 1 }',\n    '}',\n    '',\n    'Rules:',\n    '- Top-level \"id\" MUST equal \"' + dashId + '\".',\n    '- Include 1 to 6 widgets. Pick widget types that best fit the data: chart for trends/categories, kpi for single numbers, table for itemized lists, text for narrative.',\n    '- For chart widgets, \"data\" is an array of objects, \"xKey\" and \"yKey\" must exist on those objects, and chartType must be one of: bar, line, pie, area, doughnut, radar.',\n    '- For table widgets include both \"headers\" and \"rows\".',\n    '- For kpi widgets include \"value\"; \"change\" and \"trend\" are optional.',\n    '- Do NOT invent facts beyond the context and user question. Prefer fewer accurate widgets over many speculative ones.',\n    '- Provide an \"executiveSummary\" of 1-2 sentences.',\n    '- \"layout.columns\" must be 1, 2, or 3.',\n    '',\n    'Context:',\n    ctx,\n    '',\n    'User question: ' + msg.query,\n    '',\n    'Return ONLY the JSON object now.'\n  ].join('\\n');\n  msg.payload = { model: MODEL, stream: false, options: genOpts, prompt: dashboardPrompt };\n  if (msg.streamMode && msg.res && msg.res._res) {\n    try { msg.res._res.write('data: ' + JSON.stringify({type:'stage',name:'generating',model:MODEL,mode:'dashboard',ts:Date.now()}) + '\\n\\n'); } catch(e) {}\n  }\n  return [msg, null];\n}\n\nlet ragPrompt;\nif (cm === '3b') {\n  ragPrompt = `The following snippets come from the user's indexed documents (they may be partial).\\n\\n---\\n${ctx}\\n---\\n\\nQuestion: ${msg.query}\\n\\nInstructions: Give a short, direct answer (a few sentences) using the snippets. If the snippets mention anything that helps answer the question, summarize that. Do not refuse and do not say \"not found\" unless the snippets are empty or have no connection to the question.\\n\\nThen add one line: Sources: <comma-separated filenames from the SOURCE: lines above>`;\n} else if (cm === '14b') {\n  ragPrompt = `You are a knowledgeable assistant answering questions for a business user, grounded ONLY in the indexed document snippets below.\\n\\nHow to respond:\\n- Lead with the direct answer in plain English, then add one or two short supporting sentences if the context warrants it.\\n- Use light connective phrasing such as \"Based on the data,\" or \"It looks like\" - keep it natural, not formal.\\n- Stay grounded: do not invent figures, dates, or names that are not in the context.\\n- If the context truly does not answer the question, say so in a single sentence and suggest what document the user could add.\\n- Keep the whole reply to roughly 3 to 5 sentences.\\n- Do NOT append a \"Sources:\" line - the user interface lists sources separately.\\n- Do NOT use bullet points or headings unless the question asks for a list.\\n- After your answer, on a NEW line, output exactly: <used>filename1,filename2</used> listing ONLY the SOURCE filenames you actually relied on (comma separated, no extra whitespace, no path). The tag is for the application; do NOT mention or describe it in your answer.\\n- If one or more AVAILABLE IMAGES below directly support your answer, place a token like [IMG-1] at the spot in the text where the image should appear. For a related set on the same topic, group as [IMG-2,3,4] (comma-separated numbers) and the UI will render them as a carousel. Only cite IMG numbers from the AVAILABLE IMAGES list - do NOT invent numbers.\\n${imagesBlock}\\nContext:\\n${ctx}\\n\\nQuestion: ${msg.query}\\n\\nAnswer:`;\n} else {\n  ragPrompt = `You are answering questions using only the provided context snippets.\\n\\nRules:\\n- Use ONLY the provided context.\\n- Do not speculate or hedge.\\n- For total/sum questions, extract the relevant billed amounts from context and calculate the sum.\\n- Answer from the context when the information is present. Only say \"Not found in provided context\" when the answer truly cannot be determined from the context.\\n- Do NOT output placeholder labels like \"Line 1\" or \"Line 2\".\\n\\nOutput format (exactly two lines):\\n<direct answer>\\nSources: <comma-separated SOURCE filenames actually used>\\n\\nContext:\\n${ctx}\\n\\nQuestion: ${msg.query}\\n\\nAnswer:`;\n}\nmsg.payload = { model: MODEL, stream: false, options: genOpts, prompt: ragPrompt };\nif (msg.streamMode && msg.res && msg.res._res) {\n  try { msg.res._res.write('data: ' + JSON.stringify({type:'stage',name:'generating',model:MODEL,mode:'default',ts:Date.now()}) + '\\n\\n'); } catch(e) {}\n}\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1160,
+        "y": 1000,
+        "wires": [
+            [
+                "fff007ollamagenerate"
+            ],
+            [
+                "fff008formatresponse"
+            ]
+        ]
+    },
+    {
+        "id": "fff007ollamagenerate",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "llama3.2 generate",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": true,
+        "headers": [],
+        "x": 300,
+        "y": 1100,
+        "wires": [
+            [
+                "fff008formatresponse"
+            ]
+        ]
+    },
+    {
+        "id": "fff008formatresponse",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "format response",
+        "func": "const p = (typeof msg.payload === 'object' && msg.payload !== null) ? msg.payload : {};\nconst isDashboard = msg.output_format === 'dashboard';\n\nif (isDashboard) {\n  let raw;\n  if (typeof msg.direct_answer === 'string' && msg.direct_answer.trim()) {\n    raw = msg.direct_answer;\n  } else if (msg.error) {\n    raw = '';\n  } else if (p.response != null) {\n    raw = String(p.response);\n  } else {\n    raw = '';\n  }\n\n  let parsed = null;\n  let parseError = null;\n\n  if (raw && raw.trim()) {\n    let candidate = raw.trim();\n    candidate = candidate.replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n    const firstBrace = candidate.indexOf('{');\n    const lastBrace = candidate.lastIndexOf('}');\n    if (firstBrace >= 0 && lastBrace > firstBrace) {\n      candidate = candidate.slice(firstBrace, lastBrace + 1);\n    }\n    try {\n      parsed = JSON.parse(candidate);\n    } catch (e) {\n      parseError = 'Dashboard JSON parse failed: ' + e.message;\n    }\n  } else if (msg.error) {\n    parseError = 'Upstream error: ' + (msg.error.message || String(msg.error));\n  } else if (p.error) {\n    parseError = 'Ollama error: ' + (typeof p.error === 'string' ? p.error : JSON.stringify(p.error));\n  } else {\n    parseError = 'Empty model response. For 14B: run `ollama list` on the host, check GPU memory, and ensure the Node-RED HTTP timeout allows several minutes for large models.';\n  }\n\n  if (parsed) {\n    if (parsed.type !== 'dashboard') parseError = 'Dashboard JSON missing type=dashboard';\n    else if (!parsed.title || !Array.isArray(parsed.widgets) || !parsed.layout) parseError = 'Dashboard JSON missing required fields (title, widgets, layout)';\n    if (msg.dashboard_id && !parsed.id) parsed.id = msg.dashboard_id;\n  }\n\n  if (parsed && !parseError) {\n    msg.payload = {\n      answer: JSON.stringify(parsed),\n      model: msg.model || 'unknown',\n      output_format: 'dashboard',\n      dashboard_id: parsed.id || msg.dashboard_id || null\n    };\n  } else {\n    msg.payload = {\n      answer: raw || (parseError || 'No response.'),\n      model: msg.model || 'unknown',\n      output_format: 'dashboard',\n      dashboard_id: msg.dashboard_id || null,\n      dashboard_error: parseError || 'Unknown dashboard formatting error'\n    };\n  }\n  msg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"Access-Control-Allow-Origin\": \"*\"\n  };\n  msg.statusCode = 200;\n  if (msg.streamMode && msg.res && msg.res._res) {\n    try {\n      const _streamPayload = (msg.payload && typeof msg.payload === 'object') ? msg.payload : {};\n      msg.res._res.write('data: ' + JSON.stringify(Object.assign({type:'answer'}, _streamPayload)) + '\\n\\n');\n      msg.res._res.write('data: ' + JSON.stringify({type:'done',ts:Date.now()}) + '\\n\\n');\n      msg.res._res.end();\n    } catch (e) { node.warn('SSE end failed: ' + e.message); }\n    return null;\n  }\n  return msg;\n}\n\nlet answer = '';\nif (msg.error) {\n  answer = 'Request error: ' + (msg.error.message || String(msg.error));\n} else if (p.error) {\n  answer = 'Ollama error: ' + (typeof p.error === 'string' ? p.error : JSON.stringify(p.error));\n} else if (typeof msg.direct_answer === 'string' && msg.direct_answer.trim()) {\n  answer = msg.direct_answer;\n} else if (p.response != null && String(p.response).trim() !== '') {\n  answer = String(p.response);\n} else {\n  answer = 'No response (empty model output or failed request). For 14B: run `ollama list` on the host, check GPU memory, and ensure the Node-RED HTTP timeout allows several minutes for large models. Raw: ' + JSON.stringify(p).slice(0, 500);\n}\n\n// Parse and strip the trailing <used>...</used> control tag if present.\nlet _cleanedAnswer = answer;\nlet _modelCited = null;\nif (typeof _cleanedAnswer === 'string') {\n  const _usedMatch = /<used>\\s*([^<]+?)\\s*<\\/used>\\s*$/i.exec(_cleanedAnswer);\n  if (_usedMatch) {\n    _cleanedAnswer = _cleanedAnswer.slice(0, _usedMatch.index).replace(/\\s+$/, '');\n    _modelCited = _usedMatch[1].split(',').map(function(s){return s.trim();}).filter(Boolean);\n  }\n}\n\n// Decide which sources to surface to the UI.\nlet _sourcesOut;\nif (Array.isArray(msg.direct_sources)) {\n  // Deterministic billing-total path wins.\n  _sourcesOut = msg.direct_sources.map(function(s){return {source: s};});\n} else {\n  const _scored = Array.isArray(msg.retrieved_sources_scored) ? msg.retrieved_sources_scored : [];\n  const _known = new Set(_scored.map(function(x){return x.source;}));\n  let _picks = [];\n  if (_modelCited && _modelCited.length > 0) {\n    // Trust the model only for filenames it actually retrieved (no hallucinated names).\n    _picks = _modelCited.filter(function(f){return _known.has(f);});\n  }\n  if (_picks.length === 0 && _scored.length > 0) {\n    // Dynamic top-N fallback: any source within 25% of the best score, capped at 5.\n    const _sorted = _scored.slice().sort(function(a,b){return b.score - a.score;});\n    const _best = _sorted[0].score;\n    const _threshold = _best * 0.75;\n    _picks = _sorted.filter(function(x){return x.score >= _threshold;}).slice(0, 5).map(function(x){return x.source;});\n  }\n  if (_picks.length === 0 && Array.isArray(msg.retrieved_sources)) {\n    _picks = msg.retrieved_sources.slice(0, 5);\n  }\n  _sourcesOut = _picks.length > 0 ? _picks.slice(0, 5).map(function(s){return {source: s};}) : undefined;\n}\n\nmsg.payload = {\n    answer: _cleanedAnswer,\n    model: msg.model || \"unknown\",\n    sources: _sourcesOut\n};\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"Access-Control-Allow-Origin\": \"*\"\n};\nmsg.statusCode = 200;\nif (msg.streamMode && msg.res && msg.res._res) {\n  try {\n    const _streamPayload = (msg.payload && typeof msg.payload === 'object') ? msg.payload : {};\n    msg.res._res.write('data: ' + JSON.stringify(Object.assign({type:'answer'}, _streamPayload)) + '\\n\\n');\n    msg.res._res.write('data: ' + JSON.stringify({type:'done',ts:Date.now()}) + '\\n\\n');\n    msg.res._res.end();\n  } catch (e) { node.warn('SSE end failed: ' + e.message); }\n  return null;\n}\n\n/* IMG_MANIFEST_V1 */\ntry {\n  const manifest = msg.image_manifest && typeof msg.image_manifest === 'object' ? msg.image_manifest : null;\n  if (manifest && msg.payload && typeof msg.payload === 'object') {\n    const ans = (typeof msg.payload.answer === 'string') ? msg.payload.answer : '';\n    const seen = new Set();\n    const out = [];\n    const re = /\\[IMG-([0-9,\\s]+(?:IMG-[0-9,\\s]+)*)\\]/gi;\n    let m;\n    while ((m = re.exec(ans)) !== null) {\n      const body = String(m[1]).replace(/IMG-/gi, '');\n      const nums = body.split(',').map(function(p){ return parseInt(p.trim(), 10); }).filter(function(n){ return Number.isInteger(n) && n >= 0; });\n      for (const n of nums) {\n        if (seen.has(n)) continue;\n        seen.add(n);\n        const meta = manifest[String(n)];\n        if (meta && meta.assetId) out.push(meta);\n      }\n    }\n    if (out.length) msg.payload.images = out;\n  }\n} catch (eImg) { node.warn('image manifest resolve failed: ' + (eImg && eImg.message)); }\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 520,
+        "y": 1100,
+        "wires": [
+            [
+                "fff009httpresponse"
+            ]
+        ]
+    },
+    {
+        "id": "fff009httpresponse",
+        "type": "http response",
+        "z": "46cb20a269d8ac49",
+        "name": "",
+        "statusCode": "",
+        "headers": {},
+        "x": 700,
+        "y": 1100,
+        "wires": []
+    },
+    {
+        "id": "ooo001httpin",
+        "type": "http in",
+        "z": "46cb20a269d8ac49",
+        "name": "POST /upload",
+        "url": "/upload",
+        "method": "post",
+        "upload": true,
+        "swaggerDoc": "",
+        "x": 140,
+        "y": 1200,
+        "wires": [
+            [
+                "ooo002handlefile"
+            ]
+        ]
+    },
+    {
+        "id": "ooo002handlefile",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "extract file",
+        "func": "const files = msg.req && msg.req.files;\nif (!files) {\n    msg.payload = { error: \"No files in request\" };\n    msg.statusCode = 400;\n    msg.headers = { \"Content-Type\": \"application/json\", \"Access-Control-Allow-Origin\": \"*\" };\n    return msg;\n}\nconst arr = Array.isArray(files) ? files\n          : files.file ? (Array.isArray(files.file) ? files.file : [files.file])\n          : Object.values(files).flat();\nif (!arr.length) {\n    msg.payload = { error: \"Empty file list\" };\n    msg.statusCode = 400;\n    msg.headers = { \"Content-Type\": \"application/json\", \"Access-Control-Allow-Origin\": \"*\" };\n    return msg;\n}\nconst f = arr[0];\nmsg.filename = \"/mnt/data/shared/rag-files/landing/\" + f.originalname;\nmsg.uploadedName = f.originalname;\nmsg.uploadedSize = f.size;\nmsg.payload = f.buffer;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 340,
+        "y": 1200,
+        "wires": [
+            [
+                "ooo003writefile"
+            ]
+        ]
+    },
+    {
+        "id": "ooo003writefile",
+        "type": "file",
+        "z": "46cb20a269d8ac49",
+        "name": "save to landing",
+        "filename": "filename",
+        "filenameType": "msg",
+        "appendNewline": false,
+        "createDir": true,
+        "overwriteFile": "true",
+        "encoding": "none",
+        "x": 560,
+        "y": 1200,
+        "wires": [
+            [
+                "ooo004response",
+                "rt_set_strategy_upload"
+            ]
+        ]
+    },
+    {
+        "id": "ooo004response",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "upload response",
+        "func": "msg.payload = { ok: true, filename: msg.uploadedName, size: msg.uploadedSize };\nmsg.headers = { \"Content-Type\": \"application/json\", \"Access-Control-Allow-Origin\": \"*\" };\nmsg.statusCode = 200;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 760,
+        "y": 1200,
+        "wires": [
+            [
+                "ooo005httpresponse"
+            ]
+        ]
+    },
+    {
+        "id": "ooo005httpresponse",
+        "type": "http response",
+        "z": "46cb20a269d8ac49",
+        "name": "",
+        "statusCode": "",
+        "headers": {},
+        "x": 940,
+        "y": 1200,
+        "wires": []
+    },
+    {
+        "id": "ppp001splitpdf",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "build qpdf split cmd",
+        "func": "const full = msg.filename;\nif (!full || !full.toLowerCase().endsWith('.pdf')) {\n    // Only split PDFs; ignore others\n    return null;\n}\n\nconst landingDir = '/mnt/data/shared/rag-files/landing';\nconst pendingDir = '/mnt/data/shared/rag-files/pending';\nconst baseName = full.split('/').pop();\nconst base = baseName.replace(/\\.pdf$/i, '');\n\n// Use absolute paths to avoid cwd/path mismatches.\n// Read original from landing/, write page chunks into pending/.\nconst inFile = `${landingDir}/${baseName}`;\n\n// NOTE: qpdf's --split-pages uses %d as the placeholder.\n// If you use printf-style %03d, it will be treated literally and qpdf will append -NN anyway.\nconst outPattern = `${pendingDir}/${base}-page-%d.pdf`;\n\n// IMPORTANT: exec runs `bash -lc <arg>`; <arg> must be ONE string argument.\n// Keep the original PDF in landing/.\nconst cmd = `qpdf --split-pages \"${inFile}\" \"${outPattern}\"`;\nmsg.payload = `'${cmd.replace(/'/g, \"'\\\\''\")}'`;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 560,
+        "y": 1280,
+        "wires": [
+            [
+                "ppp002execsplit"
+            ]
+        ]
+    },
+    {
+        "id": "ppp002execsplit",
+        "type": "exec",
+        "z": "46cb20a269d8ac49",
+        "command": "bash -lc",
+        "addpay": "payload",
+        "append": "",
+        "useSpawn": "false",
+        "timer": "",
+        "winHide": false,
+        "oldrc": false,
+        "name": "split PDF into pages",
+        "x": 820,
+        "y": 1280,
+        "wires": [
+            [
+                "ppp003splitmsg"
+            ],
+            [
+                "eee004stderrdbg",
+                "ppp003splitmsg"
+            ],
+            []
+        ]
+    },
+    {
+        "id": "ppp003splitmsg",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "format split message",
+        "func": "const rc = msg.rc;\nconst text = (msg.stderr || msg.payload || '').toString();\nconst full = msg.filename || msg.filepath || '';\nconst base = full.split('/').pop() || '(unknown)';\n\n// When wired from stderr output, msg.payload contains the stderr string.\nconst looksLikeQpdfError = typeof msg.payload === 'string' && msg.payload.includes('qpdf:');\n\nif (msg.stderr || looksLikeQpdfError) {\n  msg.payload = `SPLIT FAILED: ${base} (${text.trim() || 'no stderr'})`;\n  return msg;\n}\n\nif (typeof rc === 'number' && rc !== 0) {\n  msg.payload = `SPLIT FAILED rc=${rc}: ${base} (${text.trim() || 'no stderr'})`;\n  return msg;\n}\n\nmsg.payload = `SPLIT: ${base} -> *-page-###.pdf (original kept)`;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1040,
+        "y": 1280,
+        "wires": [
+            [
+                "eee003donedebug"
+            ]
+        ]
+    },
+    {
+        "id": "eee004stderrdbg",
+        "type": "debug",
+        "z": "46cb20a269d8ac49",
+        "name": "mv stderr",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 720,
+        "y": 740,
+        "wires": []
+    },
+    {
+        "id": "rrr001ratelimit",
+        "type": "delay",
+        "z": "46cb20a269d8ac49",
+        "name": "1 file / 1s",
+        "pauseType": "rate",
+        "timeout": "5",
+        "timeoutUnits": "seconds",
+        "rate": "1",
+        "nbRateUnits": "1",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "allowrate": false,
+        "outputs": 1,
+        "x": 730,
+        "y": 80,
+        "wires": [
+            [
+                "f6ccd67155eac7a5"
+            ]
+        ]
+    },
+    {
+        "id": "rrr002failuredbg",
+        "type": "debug",
+        "z": "46cb20a269d8ac49",
+        "name": "Docling FAILURE",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload.error_message",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 750,
+        "y": 360,
+        "wires": []
+    },
+    {
+        "id": "eee101prepfailed",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "on failure: mv to failed",
+        "func": "if (msg._ingestLockKey) flow.set(msg._ingestLockKey, null);\n\nconst failedDir = '/mnt/data/shared/rag-files/failed';\n\n// Prefer the exact pending filepath, but fall back to other fields.\nlet src = msg.filepath;\nif (!src && msg.filename) src = msg.filename;\nif (!src && msg.source_file) src = `/mnt/data/shared/rag-files/pending/${msg.source_file}`;\n\n// Always create the folder so you can verify failure handling is running.\nif (!src) {\n  msg.payload = `'mkdir -p \"${failedDir}\"'`;\n  node.warn('FAILED handler: msg.filepath/filename missing; created failed/ only');\n  return msg;\n}\n\nconst base = src.split('/').pop();\nconst dst = `${failedDir}/${base}`;\n\n// exec runs `bash -lc <arg>`; wrap the whole command as one arg.\nconst cmd = `mkdir -p \"${failedDir}\" && mv \"${src}\" \"${dst}\" 2>/dev/null || true`;\nmsg.payload = `'${cmd.replace(/'/g, \"'\\\\''\")}'`;\n\nnode.warn(`FAILED: moving ${base} -> failed/`);\nnode.status({ fill: 'red', shape: 'ring', text: 'failed ' + base });\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 930,
+        "y": 360,
+        "wires": [
+            [
+                "eee102mvfailedexec",
+                "cb_set_failed"
+            ]
+        ]
+    },
+    {
+        "id": "eee102mvfailedexec",
+        "type": "exec",
+        "z": "46cb20a269d8ac49",
+        "command": "bash -lc",
+        "addpay": "payload",
+        "append": "",
+        "useSpawn": "false",
+        "timer": "",
+        "winHide": false,
+        "oldrc": false,
+        "name": "mv to failed",
+        "x": 1130,
+        "y": 360,
+        "wires": [
+            [
+                "eee103faileddebug"
+            ],
+            [
+                "eee004stderrdbg"
+            ],
+            []
+        ]
+    },
+    {
+        "id": "eee103faileddebug",
+        "type": "debug",
+        "z": "46cb20a269d8ac49",
+        "name": "file moved to failed",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1350,
+        "y": 360,
+        "wires": []
+    },
+    {
+        "id": "cb_emit",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "emit ingestion callback",
+        "func": "// Master ingestion-callback emitter.\n// Inputs (msg.callback): { stage, displayName, attemptNumber?, chunkCount?, errorStage?, errorMessage?, triggeredBy? }\n// HMAC-signs the body with INGESTION_CALLBACK_SECRET and POSTs to BFF_CALLBACK_URL/api/ingestion/events/internal.\n// 5-attempt exponential backoff: 0, 1s, 2s, 5s, 15s. Drops with warning after exhaustion.\nconst secret = env.get('INGESTION_CALLBACK_SECRET');\nif (!secret) { node.warn('INGESTION_CALLBACK_SECRET not set; callback skipped'); return null; }\nconst bffBase = (env.get('BFF_CALLBACK_URL') || 'http://kuloko-ui:3000').replace(/\\/$/, '');\nconst cb = msg.callback || {};\nif (!cb.stage || !cb.displayName) { node.warn('cb_emit: missing stage or displayName'); return null; }\nconst body = JSON.stringify({\n  displayName: cb.displayName,\n  stage: cb.stage,\n  attemptNumber: cb.attemptNumber || 1,\n  chunkCount: cb.chunkCount,\n  errorStage: cb.errorStage || null,\n  errorMessage: cb.errorMessage || null,\n  occurredAt: new Date().toISOString(),\n  triggeredBy: cb.triggeredBy || 'node-red'\n});\nconst sig = 'sha256=' + crypto.createHmac('sha256', secret).update(body, 'utf8').digest('hex');\nconst attempts = [0, 1000, 2000, 5000, 15000];\nlet attemptIdx = 0;\nfunction send() {\n  try {\n    const url = new URL(bffBase + '/api/ingestion/events/internal');\n    const lib = url.protocol === 'https:' ? https : http;\n    const req = lib.request({\n      method: 'POST',\n      hostname: url.hostname,\n      port: url.port || (url.protocol === 'https:' ? 443 : 80),\n      path: url.pathname,\n      headers: {\n        'Content-Type': 'application/json',\n        'Content-Length': Buffer.byteLength(body),\n        'X-Signature': sig,\n        'X-Ingestion-Source': 'node-red'\n      }\n    }, (res) => {\n      if (res.statusCode === 204 || res.statusCode === 200) return;\n      if (res.statusCode === 401) { node.error('Callback 401 — secret mismatch?'); return; }\n      retry('upstream ' + res.statusCode);\n    });\n    req.on('error', (err) => retry(err.message));\n    req.write(body);\n    req.end();\n  } catch (e) { retry(e.message); }\n}\nfunction retry(reason) {\n  attemptIdx++;\n  if (attemptIdx >= attempts.length) {\n    node.warn('Callback dropped after ' + attempts.length + ' attempts: ' + reason);\n    return;\n  }\n  setTimeout(send, attempts[attemptIdx]);\n}\nsend();\nreturn null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [
+            {
+                "var": "crypto",
+                "module": "crypto"
+            },
+            {
+                "var": "http",
+                "module": "http"
+            },
+            {
+                "var": "https",
+                "module": "https"
+            }
+        ],
+        "x": 250,
+        "y": 1500,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "cb_set_queued",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "set callback queued",
+        "func": "// Bridge: build msg.callback for stage='queued' and forward to cb_emit.\n// Reads filename from msg.filename (preferred) or msg.uploadedName or msg.source_file.\nconst displayName = msg.filename ? msg.filename.split('/').pop() : (msg.uploadedName || msg.source_file || null);\nif (!displayName) { node.warn('cb_set_queued: no filename/source_file on msg'); return null; }\nmsg.callback = {\n  stage: 'queued',\n  displayName,\n  triggeredBy: 'poller'\n};\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 60,
+        "y": 1500,
+        "wires": [
+            [
+                "cb_emit"
+            ]
+        ]
+    },
+    {
+        "id": "cb_set_extracting",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "set callback extracting",
+        "func": "// Bridge: build msg.callback for stage='extracting' and forward to cb_emit.\n// Reads filename from msg.filename (preferred) or msg.uploadedName or msg.source_file.\nconst displayName = msg.filename ? msg.filename.split('/').pop() : (msg.uploadedName || msg.source_file || null);\nif (!displayName) { node.warn('cb_set_extracting: no filename/source_file on msg'); return null; }\nmsg.callback = {\n  stage: 'extracting',\n  displayName,\n  triggeredBy: 'node-red'\n};\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 60,
+        "y": 1540,
+        "wires": [
+            [
+                "cb_emit"
+            ]
+        ]
+    },
+    {
+        "id": "cb_set_embedding",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "set callback embedding",
+        "func": "// Bridge: build msg.callback for stage='embedding' and forward to cb_emit.\n// Reads filename from msg.filename (preferred) or msg.uploadedName or msg.source_file.\nconst displayName = msg.filename ? msg.filename.split('/').pop() : (msg.uploadedName || msg.source_file || null);\nif (!displayName) { node.warn('cb_set_embedding: no filename/source_file on msg'); return null; }\nmsg.callback = {\n  stage: 'embedding',\n  displayName,\n  triggeredBy: 'node-red'\n};\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 60,
+        "y": 1580,
+        "wires": [
+            [
+                "cb_emit"
+            ]
+        ]
+    },
+    {
+        "id": "cb_set_indexed",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "set callback indexed",
+        "func": "// Bridge: build msg.callback for stage='indexed' and forward to cb_emit.\n// Reads filename from msg.filename (preferred) or msg.uploadedName or msg.source_file.\nconst displayName = msg.filename ? msg.filename.split('/').pop() : (msg.uploadedName || msg.source_file || null);\nif (!displayName) { node.warn('cb_set_indexed: no filename/source_file on msg'); return null; }\nmsg.callback = {\n  stage: 'indexed',\n  displayName,\n  triggeredBy: 'node-red'\n  , chunkCount: (msg.parts && typeof msg.parts.count === 'number') ? msg.parts.count : (msg.totalChunks || undefined)\n};\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 60,
+        "y": 1620,
+        "wires": [
+            [
+                "cb_emit"
+            ]
+        ]
+    },
+    {
+        "id": "cb_set_failed",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "set callback failed",
+        "func": "// Bridge: build msg.callback for stage='failed' and forward to cb_emit.\n// Reads filename from msg.filename (preferred) or msg.uploadedName or msg.source_file.\nconst displayName = msg.filename ? msg.filename.split('/').pop() : (msg.uploadedName || msg.source_file || null);\nif (!displayName) { node.warn('cb_set_failed: no filename/source_file on msg'); return null; }\nmsg.callback = {\n  stage: 'failed',\n  displayName,\n  triggeredBy: 'node-red'\n  , errorStage: \"pipeline\"\n  , errorMessage: (msg.error && msg.error.message) || (typeof msg.payload === 'string' ? msg.payload : null) || 'Unspecified failure in Node-RED ingestion pipeline'\n};\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 60,
+        "y": 1660,
+        "wires": [
+            [
+                "cb_emit"
+            ]
+        ]
+    },
+    {
+        "id": "cb_set_rejected_kind",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "set callback rejected (scaffolded kind)",
+        "func": "// Scaffolded-reject bridge: emits a 'failed' callback for media kinds whose\n// Node-RED ingestion strategy is not yet implemented. The BFF will mark\n// Document.state=rejected with this errorMessage (matches mediaKind.ts).\nconst displayName = msg.uploadedName || (msg.filename ? msg.filename.split('/').pop() : null);\nif (!displayName) { node.warn('cb_set_rejected_kind: no filename'); return null; }\nconst ext = (displayName.split('.').pop() || '').toLowerCase();\nmsg.callback = {\n  stage: 'failed',\n  displayName,\n  errorStage: 'guard',\n  errorMessage: 'media kind for extension .' + ext + ' is not yet supported in this Node-RED build; document recorded for future processing',\n  triggeredBy: 'router'\n};\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 60,
+        "y": 1700,
+        "wires": [
+            [
+                "cb_emit"
+            ]
+        ]
+    },
+    {
+        "id": "rt_set_strategy_upload",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "set chunk_strategy from extension",
+        "func": "// Derive ingestion strategy from the just-saved file's extension.\n// This runs RIGHT AFTER ooo003writefile; msg.filename is the full landing/ path.\nconst map = {\n  \"pdf\": \"docling-pdf\",\n  \"csv\": \"tabular\",\n  \"tsv\": \"tabular\",\n  \"xlsx\": \"tabular\",\n  \"xls\": \"tabular\",\n  \"txt\": \"text\",\n  \"md\": \"text\",\n  \"markdown\": \"text\",\n  \"rtf\": \"text\",\n  \"py\": \"text\",\n  \"js\": \"text\",\n  \"ts\": \"text\",\n  \"jsx\": \"text\",\n  \"tsx\": \"text\",\n  \"mjs\": \"text\",\n  \"cjs\": \"text\",\n  \"go\": \"text\",\n  \"rs\": \"text\",\n  \"java\": \"text\",\n  \"c\": \"text\",\n  \"cpp\": \"text\",\n  \"cc\": \"text\",\n  \"h\": \"text\",\n  \"hpp\": \"text\",\n  \"cs\": \"text\",\n  \"rb\": \"text\",\n  \"php\": \"text\",\n  \"swift\": \"text\",\n  \"kt\": \"text\",\n  \"scala\": \"text\",\n  \"sh\": \"text\",\n  \"bash\": \"text\",\n  \"sql\": \"text\",\n  \"lua\": \"text\",\n  \"r\": \"text\",\n  \"yaml\": \"text\",\n  \"yml\": \"text\",\n  \"json\": \"text\",\n  \"xml\": \"text\",\n  \"toml\": \"text\",\n  \"docx\": \"scaffolded-reject\",\n  \"pptx\": \"scaffolded-reject\",\n  \"odt\": \"scaffolded-reject\",\n  \"html\": \"scaffolded-reject\",\n  \"htm\": \"scaffolded-reject\",\n  \"png\": \"image-caption\",\n  \"jpg\": \"image-caption\",\n  \"jpeg\": \"image-caption\",\n  \"gif\": \"image-caption\",\n  \"webp\": \"image-caption\",\n  \"bmp\": \"image-caption\",\n  \"mp4\": \"scaffolded-reject\",\n  \"mov\": \"scaffolded-reject\",\n  \"mkv\": \"scaffolded-reject\",\n  \"webm\": \"scaffolded-reject\",\n  \"mp3\": \"scaffolded-reject\",\n  \"wav\": \"scaffolded-reject\",\n  \"m4a\": \"scaffolded-reject\",\n  \"flac\": \"scaffolded-reject\",\n  \"ogg\": \"scaffolded-reject\"\n};\nconst full = msg.filename || '';\nconst ext = (full.split('.').pop() || '').toLowerCase();\nmsg.chunk_strategy = map[ext] || 'unknown';\nmsg.uploadedExtension = ext;\nif (msg.chunk_strategy === 'unknown') {\n  node.warn('upload router: unknown extension .' + ext + ' for ' + full + ' — dropping (BFF guard should have rejected this)');\n}\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 560,
+        "y": 1380,
+        "wires": [
+            [
+                "rt_kind_switch_upload"
+            ]
+        ]
+    },
+    {
+        "id": "rt_kind_switch_upload",
+        "type": "switch",
+        "z": "46cb20a269d8ac49",
+        "name": "router: by chunk_strategy (upload)",
+        "property": "chunk_strategy",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "docling-pdf",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "tabular",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "text",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "image-caption",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "scaffolded-reject",
+                "vt": "str"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 5,
+        "x": 800,
+        "y": 1380,
+        "wires": [
+            [
+                "ppp001splitpdf"
+            ],
+            [
+                "rt_copy_to_pending_cmd"
+            ],
+            [
+                "rt_copy_to_pending_cmd"
+            ],
+            [
+                "rt_copy_to_pending_cmd"
+            ],
+            [
+                "cb_set_rejected_kind"
+            ]
+        ]
+    },
+    {
+        "id": "rt_copy_to_pending_cmd",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "build copy-to-pending cmd",
+        "func": "// Build a bash -lc command to copy the file from landing/ to pending/.\n// We copy (not move) so the original stays in landing/ as an audit trail,\n// matching how the PDF path leaves the original PDF in landing/ after qpdf split.\nconst full = msg.filename;\nif (!full) { node.warn('copy_to_pending: no msg.filename'); return null; }\nconst base = full.split('/').pop();\nconst pending = '/mnt/data/shared/rag-files/pending/' + base;\nconst cmd = `mkdir -p \"/mnt/data/shared/rag-files/pending\" && cp \"${full}\" \"${pending}\"`;\nmsg.payload = `'${cmd.replace(/'/g, \"'\\\\''\")}'`;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1040,
+        "y": 1380,
+        "wires": [
+            [
+                "rt_copy_to_pending_exec"
+            ]
+        ]
+    },
+    {
+        "id": "rt_copy_to_pending_exec",
+        "type": "exec",
+        "z": "46cb20a269d8ac49",
+        "command": "bash -lc",
+        "addpay": "payload",
+        "append": "",
+        "useSpawn": "false",
+        "timer": "",
+        "winHide": false,
+        "oldrc": false,
+        "name": "cp landing -> pending",
+        "x": 1260,
+        "y": 1380,
+        "wires": [
+            [
+                "rt_copy_to_pending_dbg"
+            ],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "rt_copy_to_pending_dbg",
+        "type": "debug",
+        "z": "46cb20a269d8ac49",
+        "name": "copy to pending result",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1480,
+        "y": 1380,
+        "wires": []
+    },
+    {
+        "id": "rt_set_strategy_pending",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "set chunk_strategy from filename (poller)",
+        "func": "// Re-derive ingestion strategy from filename inside the poller.\n// The file system has no memory of the strategy chosen at upload time;\n// this keeps the poller idempotent against files dropped directly into pending/.\nconst map = {\n  \"pdf\": \"docling-pdf\",\n  \"csv\": \"tabular\",\n  \"tsv\": \"tabular\",\n  \"xlsx\": \"tabular\",\n  \"xls\": \"tabular\",\n  \"txt\": \"text\",\n  \"md\": \"text\",\n  \"markdown\": \"text\",\n  \"rtf\": \"text\",\n  \"py\": \"text\",\n  \"js\": \"text\",\n  \"ts\": \"text\",\n  \"jsx\": \"text\",\n  \"tsx\": \"text\",\n  \"mjs\": \"text\",\n  \"cjs\": \"text\",\n  \"go\": \"text\",\n  \"rs\": \"text\",\n  \"java\": \"text\",\n  \"c\": \"text\",\n  \"cpp\": \"text\",\n  \"cc\": \"text\",\n  \"h\": \"text\",\n  \"hpp\": \"text\",\n  \"cs\": \"text\",\n  \"rb\": \"text\",\n  \"php\": \"text\",\n  \"swift\": \"text\",\n  \"kt\": \"text\",\n  \"scala\": \"text\",\n  \"sh\": \"text\",\n  \"bash\": \"text\",\n  \"sql\": \"text\",\n  \"lua\": \"text\",\n  \"r\": \"text\",\n  \"yaml\": \"text\",\n  \"yml\": \"text\",\n  \"json\": \"text\",\n  \"xml\": \"text\",\n  \"toml\": \"text\",\n  \"docx\": \"scaffolded-reject\",\n  \"pptx\": \"scaffolded-reject\",\n  \"odt\": \"scaffolded-reject\",\n  \"html\": \"scaffolded-reject\",\n  \"htm\": \"scaffolded-reject\",\n  \"png\": \"image-caption\",\n  \"jpg\": \"image-caption\",\n  \"jpeg\": \"image-caption\",\n  \"gif\": \"image-caption\",\n  \"webp\": \"image-caption\",\n  \"bmp\": \"image-caption\",\n  \"mp4\": \"scaffolded-reject\",\n  \"mov\": \"scaffolded-reject\",\n  \"mkv\": \"scaffolded-reject\",\n  \"webm\": \"scaffolded-reject\",\n  \"mp3\": \"scaffolded-reject\",\n  \"wav\": \"scaffolded-reject\",\n  \"m4a\": \"scaffolded-reject\",\n  \"flac\": \"scaffolded-reject\",\n  \"ogg\": \"scaffolded-reject\"\n};\nconst full = msg.filename || '';\nconst ext = (full.split('.').pop() || '').toLowerCase();\nmsg.chunk_strategy = map[ext] || 'docling-pdf';  // unknown extensions fall back to legacy Docling path\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1280,
+        "y": 40,
+        "wires": [
+            [
+                "rt_kind_switch_pending"
+            ]
+        ]
+    },
+    {
+        "id": "rt_kind_switch_pending",
+        "type": "switch",
+        "z": "46cb20a269d8ac49",
+        "name": "router: by chunk_strategy (poller)",
+        "property": "chunk_strategy",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "tabular",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "text",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "image-caption",
+                "vt": "str"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 4,
+        "x": 1500,
+        "y": 40,
+        "wires": [
+            [
+                "rt_tabular_chunker"
+            ],
+            [
+                "rt_text_chunker"
+            ],
+            [
+                "rt_image_read"
+            ],
+            [
+                "51bbf359af917365"
+            ]
+        ]
+    },
+    {
+        "id": "rt_tabular_chunker",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "tabular chunker (csv/tsv → chunks)",
+        "func": "// In-process CSV/TSV chunker. Produces an array of {t, full, type} objects\n// compatible with the existing embed/upsert chain (aaa001splitchunks → ...).\n//\n// Chunk types emitted:\n//   tabular-schema : columns + total row count (always)\n//   tabular-full   : whole table rendered as markdown (only if <= 8000 chars)\n//   tabular-row    : 5-row batches with key=value pairs (always; one chunk per batch)\n//\n// XLSX is NOT handled here — install the xlsx node module on the Node-RED host\n// and add an extra branch. For now XLSX falls through to scaffolded-reject in the router.\nconst filename = (msg.filename || '').split('/').pop();\nconst ext = (filename.split('.').pop() || '').toLowerCase();\nif (ext !== 'csv' && ext !== 'tsv') {\n  node.warn('rt_tabular_chunker: unsupported extension .' + ext + ' (only csv/tsv handled here; xlsx requires xlsx module)');\n  return null;\n}\nconst sep = ext === 'tsv' ? '\\t' : ',';\nconst text = (msg.payload && Buffer.isBuffer(msg.payload)) ? msg.payload.toString('utf8') : String(msg.payload || '');\nconst lines = text.split(/\\r?\\n/).filter((l) => l.length > 0);\nif (lines.length === 0) { node.warn('rt_tabular_chunker: empty file ' + filename); return null; }\nconst header = (lines[0] || '').split(sep).map((s) => s.trim());\nconst rows = lines.slice(1).map((line) => line.split(sep));\nconst totalRows = rows.length;\nconst chunks = [];\n// 1. schema chunk\nchunks.push({\n  t: 'COLUMNS: ' + header.join(', ') + '\\nTOTAL ROWS: ' + totalRows + '\\nFILE: ' + filename,\n  full: false,\n  type: 'tabular-schema'\n});\n// 2. full-table chunk if small enough\nconst fullTable = [\n  '| ' + header.join(' | ') + ' |',\n  '| ' + header.map(() => '---').join(' | ') + ' |',\n  ...rows.map((r) => '| ' + r.join(' | ') + ' |')\n].join('\\n');\nif (fullTable.length <= 8000) {\n  chunks.push({ t: fullTable, full: true, type: 'tabular-full' });\n}\n// 3. per-row chunks, batched 5 rows per chunk\nconst BATCH = 5;\nfor (let i = 0; i < rows.length; i += BATCH) {\n  const batch = rows.slice(i, i + BATCH).map((r, j) => {\n    const idx = i + j + 1;\n    return 'ROW ' + idx + ' of ' + totalRows + ': ' +\n      header.map((h, k) => h + '=' + ((r[k] || '').toString().trim())).join(', ');\n  }).join('\\n');\n  chunks.push({ t: batch, full: false, type: 'tabular-row' });\n}\nmsg.source_file = filename;\nmsg.payload = chunks;\nnode.warn('rt_tabular_chunker: ' + chunks.length + ' chunks from ' + filename + ' (' + totalRows + ' rows)');\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1700,
+        "y": 20,
+        "wires": [
+            [
+                "aaa001splitchunks"
+            ]
+        ]
+    },
+    {
+        "id": "rt_text_chunker",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "text chunker (txt/md → chunks)",
+        "func": "// Direct-text chunker for txt/md/rtf. Mirrors the Docling-result chunker in\n// node 0ef066d25335f7f2 so chunks have the same shape and downstream\n// behavior is unchanged. Skips Docling entirely.\nconst filename = (msg.filename || '').split('/').pop();\nlet text = (msg.payload && Buffer.isBuffer(msg.payload)) ? msg.payload.toString('utf8') : String(msg.payload || '');\ntext = text.replace(/\\r\\n/g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\nif (!text) { node.warn('rt_text_chunker: empty file ' + filename); return null; }\nconst MAX = 1800;\nconst OVERLAP = 200;\nconst blocks = text.split(/\\n\\n+/).map((b) => b.trim()).filter(Boolean);\nfunction pushWithOverlap(out, chunk) {\n  const c = chunk.trim();\n  if (!c) return;\n  if (!out.length) { out.push(c); return; }\n  const prev = out[out.length - 1];\n  const tail = prev.slice(Math.max(0, prev.length - OVERLAP));\n  out.push((tail + '\\n' + c).trim());\n}\nconst out = [];\nlet cur = '';\nfor (const b of blocks) {\n  const next = cur ? (cur + '\\n\\n' + b) : b;\n  if (next.length <= MAX) { cur = next; continue; }\n  if (cur) { pushWithOverlap(out, cur); cur = ''; }\n  if (b.length > MAX) {\n    for (let i = 0; i < b.length; i += (MAX - OVERLAP)) pushWithOverlap(out, b.slice(i, i + MAX));\n  } else { cur = b; }\n}\nif (cur) pushWithOverlap(out, cur);\nmsg.source_file = filename;\nif (text.length <= 8000) {\n  msg.payload = [{ t: text, full: true }, ...out.map((c) => ({ t: c, full: false }))];\n} else {\n  msg.payload = out.map((c) => ({ t: c, full: false }));\n}\nnode.warn('rt_text_chunker: ' + msg.payload.length + ' chunks from ' + filename + ' (' + text.length + ' chars)');\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1700,
+        "y": 60,
+        "wires": [
+            [
+                "aaa001splitchunks"
+            ]
+        ]
+    },
+    {
+        "id": "rt_image_read",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "image: read bytes + build vision req",
+        "func": "// Read the raw image bytes from pending/, base64-encode, and build the\n// Ollama /api/generate request for the configured vision model. We carry\n// msg.image_meta forward so the downstream caption-chunk node and qdrant\n// writer can include dimensions / mime / parent linkage in the payload.\nconst fs = global.get('fs') || require('fs');\nconst path = global.get('path') || require('path');\nconst full = msg.filename;\nif (!full) { node.warn('rt_image_read: no msg.filename'); return null; }\nconst basename = full.split('/').pop();\nconst ext = (basename.split('.').pop() || '').toLowerCase();\nconst mimeMap = {\n  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',\n  gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp'\n};\nconst mime = mimeMap[ext] || 'application/octet-stream';\nlet buf;\ntry {\n  buf = fs.readFileSync(full);\n} catch (e) {\n  node.error('rt_image_read: failed to read ' + full + ': ' + e.message, msg);\n  return null;\n}\nconst b64 = buf.toString('base64');\nmsg.source_file = basename;\nmsg.image_meta = Object.assign({\n  media_kind: 'image',\n  mime_type: mime,\n  byte_size: buf.length,\n  parent_source: msg.parent_source || null,\n  page_number: (typeof msg.page_number === 'number') ? msg.page_number : null,\n  asset_id: msg.asset_id || null\n}, msg.image_meta || {});\nconst visionModel = env.get('VISION_MODEL') || 'llava:7b';\nconst ollamaBase = (env.get('OLLAMA_BASE_URL') || 'http://ollama:11434').replace(/\\/$/, '');\nmsg.url = `${ollamaBase}/api/generate`;\nconst prompt = 'You are an image captioning assistant. Describe the image in ONE concise factual sentence suitable for search retrieval. Then list 3-8 lowercase comma-separated tags for the most salient visual concepts. Respond with STRICT JSON ONLY: {\"caption\": \"...\", \"tags\": [\"...\", \"...\"]}. No markdown, no commentary.';\nmsg.payload = {\n  model: visionModel,\n  stream: false,\n  format: 'json',\n  images: [b64],\n  prompt,\n  options: { temperature: 0.1, num_predict: 220 }\n};\nmsg.requestTimeout = 120000;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [
+            {
+                "var": "fs",
+                "module": "fs"
+            },
+            {
+                "var": "path",
+                "module": "path"
+            }
+        ],
+        "x": 1700,
+        "y": 100,
+        "wires": [
+            [
+                "rt_vision_caption_call"
+            ]
+        ]
+    },
+    {
+        "id": "rt_vision_caption_call",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "ollama vision caption",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": true,
+        "headers": [],
+        "x": 1920,
+        "y": 100,
+        "wires": [
+            [
+                "rt_image_caption_chunk"
+            ]
+        ]
+    },
+    {
+        "id": "rt_image_caption_chunk",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "image: synthesize caption chunk",
+        "func": "// Parse the vision-model response into a single text chunk that the\n// existing embed -> qdrant chain can index. Tags + caption are baked into\n// the chunk text so a text query like 'storefront photo' will retrieve\n// the image via the same nomic-embed-text space the rest of the corpus\n// uses. The structured caption/tags are also kept on msg.image_meta so\n// the qdrant payload writer can persist them as searchable fields.\nconst src = msg.source_file || (msg.filename ? msg.filename.split('/').pop() : 'image');\nlet caption = '';\nlet tags = [];\nconst raw = (msg.payload && msg.payload.response) ? String(msg.payload.response) : '';\nif (raw && raw.trim()) {\n  let candidate = raw.trim().replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  const firstBrace = candidate.indexOf('{');\n  const lastBrace = candidate.lastIndexOf('}');\n  if (firstBrace >= 0 && lastBrace > firstBrace) candidate = candidate.slice(firstBrace, lastBrace + 1);\n  try {\n    const parsed = JSON.parse(candidate);\n    if (parsed && typeof parsed === 'object') {\n      caption = (typeof parsed.caption === 'string') ? parsed.caption.trim() : '';\n      tags = Array.isArray(parsed.tags) ? parsed.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean) : [];\n    }\n  } catch (e) { node.warn('image caption parse failed: ' + e.message); }\n}\nif (!caption) {\n  // Fall back to filename-only indexing so the asset is at least retrievable\n  // by name; the download path is the only source of truth either way.\n  caption = '[caption unavailable]';\n  node.warn('rt_image_caption_chunk: vision model produced no caption for ' + src + ', falling back to filename-only.');\n}\nmsg.image_meta = Object.assign({}, msg.image_meta || {}, { caption, tags });\nconst chunkText = [\n  'Image: ' + src,\n  'Caption: ' + caption,\n  tags.length ? ('Tags: ' + tags.join(', ')) : null\n].filter(Boolean).join('\\n');\nmsg.payload = [{ t: chunkText, full: true, type: 'image_caption' }];\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 2160,
+        "y": 100,
+        "wires": [
+            [
+                "aaa001splitchunks"
+            ]
+        ]
+    },
+    {
+        "id": "rt_pdf_image_save",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "pdf image: write + sign register req",
+        "func": "// Write extracted image bytes to processed/<parent-stem>/images/ and\n// build the HMAC-signed POST body for /api/documents/internal/child.\nconst fs = global.get('fs') || require('fs');\nconst pathMod = global.get('path') || require('path');\nconst crypto = global.get('crypto') || require('crypto');\nconst p = msg.payload || {};\nconst parentSource = msg.parent_source || 'unknown';\nif (!p.b64) { node.warn('pdf image save: empty payload'); return null; }\nconst buf = Buffer.from(p.b64, 'base64');\nif (!buf.length) { node.warn('pdf image save: zero bytes'); return null; }\nconst ext = p.ext || 'png';\nconst stem = parentSource.replace(/\\.[^.]+$/, '');\nconst baseDir = (env.get('RAG_PROCESSED_DIR') || '/mnt/data/shared/rag-files/processed') + '/' + stem + '/images';\ntry { fs.mkdirSync(baseDir, { recursive: true }); } catch (e) {}\nconst sha = crypto.createHash('sha256').update(buf).digest('hex');\nconst filename = sha.slice(0, 16) + '.' + ext;\nconst onDisk = pathMod.join(baseDir, filename);\ntry { fs.writeFileSync(onDisk, buf); } catch (e) { node.error('pdf image write failed: ' + e.message, msg); return null; }\nconst displayName = stem + '-' + filename;\nconst vectorSourceKey = stem + '/images/' + filename;\nconst body = {\n  parentSource,\n  displayName,\n  vectorSourceKey,\n  contentHash: 'sha256:' + sha,\n  byteSize: buf.length,\n  mimeType: p.mime || 'image/png',\n  fileExtension: ext\n};\nconst secret = env.get('INGESTION_CALLBACK_SECRET') || '';\nif (!secret) { node.warn('pdf image register: INGESTION_CALLBACK_SECRET not set; skipping registration'); return null; }\nconst rawBody = JSON.stringify(body);\nconst sig = 'sha256=' + crypto.createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex');\nconst bff = (env.get('BFF_CALLBACK_URL') || 'http://kuloko-ui:3000').replace(/\\/$/, '');\nmsg.url = bff + '/api/documents/internal/child';\nmsg.method = 'POST';\nmsg.headers = { 'Content-Type': 'application/json', 'X-Signature': sig };\nmsg.payload = rawBody;\nmsg.image_extract = { onDisk, vectorSourceKey, parentSource, mime: body.mimeType };\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [
+            {
+                "var": "fs",
+                "module": "fs"
+            },
+            {
+                "var": "path",
+                "module": "path"
+            },
+            {
+                "var": "crypto",
+                "module": "crypto"
+            }
+        ],
+        "x": 1240,
+        "y": 440,
+        "wires": [
+            [
+                "rt_pdf_image_register_call"
+            ]
+        ]
+    },
+    {
+        "id": "rt_pdf_image_register_call",
+        "type": "http request",
+        "z": "46cb20a269d8ac49",
+        "name": "bff: register child doc",
+        "method": "use",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": true,
+        "headers": [],
+        "x": 1480,
+        "y": 440,
+        "wires": [
+            [
+                "rt_pdf_image_to_caption"
+            ]
+        ]
+    },
+    {
+        "id": "rt_pdf_image_to_caption",
+        "type": "function",
+        "z": "46cb20a269d8ac49",
+        "name": "pdf image: hand off to caption",
+        "func": "// Pull assetId from the BFF response and forward to the existing\n// rt_image_read node so the same vision-caption + embed + qdrant\n// chain handles parent-doc-extracted images identically to standalone\n// image uploads.\nconst ex = msg.image_extract || {};\nconst p = msg.payload || {};\nconst documentId = p.documentId || null;\nif (!documentId) { node.warn('pdf image: BFF returned no documentId; cannot caption'); return null; }\nif (!ex.onDisk) { node.warn('pdf image: missing onDisk path'); return null; }\ndelete msg.headers;\ndelete msg.url;\ndelete msg.method;\nmsg.filename = ex.onDisk;\nmsg.asset_id = documentId;\nmsg.parent_source = ex.parentSource;\nmsg.image_meta = { asset_id: documentId, parent_source: ex.parentSource, mime_type: ex.mime, media_kind: 'image' };\nmsg.payload = null;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1720,
+        "y": 440,
+        "wires": [
+            [
+                "rt_image_read"
+            ]
+        ]
+    }
+]

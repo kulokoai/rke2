@@ -1,0 +1,226 @@
+/* UI gap audit (docs/Kuloko_UI_Gap_Audit_2026-10-04.md) — users area. */
+
+/* USR-06 / USR-17: the line under the Users header — two-factor count and
+   the "Show deactivated" toggle. */
+.k-usr-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--k-space-2, 8px) var(--k-space-4, 16px);
+  margin: 0 0 var(--k-space-2, 8px);
+  font-size: var(--k-text-xs, 12px);
+  color: var(--k-text-muted, #64748b);
+}
+
+.k-usr-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: var(--k-text-xs, 12px);
+  color: var(--k-text-muted, #64748b);
+  cursor: pointer;
+}
+
+/* USR-19: labelled create fields and the username rule. */
+.k-usr-create {
+  align-items: flex-end;
+}
+
+.k-usr-field {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--k-text-xs, 12px);
+  color: var(--k-text-muted, #64748b);
+}
+
+.k-usr-rule {
+  margin: 6px 0 0;
+  font-size: var(--k-text-xs, 12px);
+  color: var(--k-text-muted, #64748b);
+}
+
+.k-usr-rule-bad {
+  color: var(--red, #b91c1c);
+}
+
+/* USR-08 / USR-04: status words and the lock chip stack in the cell. */
+.k-usr-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+/* USR-15 / USR-20 / USR-10: less frequent row actions behind "More". */
+.k-usr-more {
+  position: relative;
+  display: inline-block;
+}
+
+.k-usr-more > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.k-usr-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.k-usr-more-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--k-surface, #fff);
+  border: 1px solid var(--k-border, #e2e8f0);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+}
+
+.k-usr-more-menu > button,
+.k-usr-more-menu > a {
+  display: block;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: var(--k-text-xs, 12px);
+  color: var(--k-text, #0f172a);
+  text-decoration: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.k-usr-more-menu > button:hover:not(:disabled),
+.k-usr-more-menu > a:hover {
+  background: var(--k-surface-hover, #f1f5f9);
+}
+
+.k-usr-more-menu > button:disabled {
+  color: var(--k-text-muted, #94a3b8);
+  cursor: default;
+}
+
+/* USR-07 / USR-09: the reactivate and groups row panels. */
+.k-usr-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-space-2, 8px);
+}
+
+.k-usr-panel-lead {
+  margin: 0;
+  font-size: var(--k-text-sm, 13px);
+  color: var(--k-text, #0f172a);
+}
+
+.k-usr-grouplist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 4px var(--k-space-4, 16px);
+}
+
+.k-usr-grouplist label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--k-text-sm, 13px);
+  cursor: pointer;
+}
+
+.k-usr-tag {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--amber-bg, #fffbeb);
+  color: var(--amber, #92400e);
+  border: 1px solid #fde68a;
+}
+
+.k-usr-footnote {
+  padding: 8px 16px 10px;
+}
+
+/* USR-11 / USR-05 / USR-16: Profile & Security notes and the TOTP steps. */
+.k-usr-note {
+  margin: 4px 0 10px;
+  font-size: 13px;
+  color: var(--k-text-muted, #64748b);
+}
+
+.k-usr-steps {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.k-usr-secret {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.k-usr-secret code {
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  word-spacing: 0.3em;
+}
+
+.k-usr-details {
+  margin: 4px 0 10px;
+  font-size: 12px;
+}
+
+.k-usr-details > summary {
+  cursor: pointer;
+  color: var(--k-text-muted, #64748b);
+}
+
+/* USR-14 / USR-05: the login page's static hints. */
+.k-usr-login-hint {
+  text-align: left;
+  margin-top: 12px;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.k-usr-toggle input {
+  width: auto;
+  flex: none;
+  margin: 0;
+}
+
+/* UI review (2026-11-05): Profile & Security in the same type and control
+   grammar as the admin screens (page title, section headings, k-input,
+   k-btn) instead of the legacy bare h1/h2 and full-width black buttons. */
+.k-profile-h2 {
+  font-size: 16px;
+  margin: 28px 0 4px;
+  padding-top: 20px;
+  border-top: 1px solid var(--light, #eef1f7);
+}
+
+.k-profile-form {
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+  margin-top: 10px;
+}
+
+.k-profile-form > .k-btn {
+  justify-self: start;
+}

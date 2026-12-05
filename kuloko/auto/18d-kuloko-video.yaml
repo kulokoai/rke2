@@ -1,0 +1,117 @@
+###############################################
+# kuloko-video — the video fallback (WP-V5 V5-ε).
+#
+# Prepares a video that came without a verified desktop document (the web
+# upload, or a Kuloko Prep submission whose document failed its check). It
+# runs the desktop app's own video code on Docling 2.127, plus ffmpeg,
+# Whisper large-v3-turbo and the face service's YuNet detector. Ported from
+# compose/docker-compose.yml (kuloko-video, profile "video").
+#
+# kuloko-api's video worker is the only caller (http://kuloko-video:8095,
+# backend/kuloko_api/config.py video_worker_url). Internal only (ClusterIP).
+#
+# Image kuloko-video:latest is built by auto/deploy.sh from the REPO ROOT
+# (video-worker/Dockerfile) and imported into k3s containerd
+# (imagePullPolicy: Never). Every model is baked in at build and checked by
+# the build's last step: nothing is mounted and nothing is downloaded at run
+# time. deploy.sh applies this only with KULOKO_VIDEO_INGEST_ENABLED=true.
+#
+# CPU only: no GPU request, GPU hidden (the GPU belongs to the mode-lock).
+# One video at a time; Whisper large-v3-turbo on CPU is the cost.
+###############################################
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kuloko-video
+  namespace: rag
+  labels:
+    app: kuloko-video
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: kuloko-video
+  template:
+    metadata:
+      labels:
+        app: kuloko-video
+    spec:
+      containers:
+        - name: kuloko-video
+          image: kuloko-video:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8095
+          env:
+            # The node's default containerd runtime is nvidia: hide the GPU so
+            # Whisper/torch cannot take VRAM outside the mode-lock (same as
+            # auto/13b-docling-cpu.yaml). DOCLING_DEVICE is what Docling reads.
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "void"
+            - name: DOCLING_DEVICE
+              value: "cpu"
+            # torch sizes its thread pool from the host's cores, not the CPU
+            # limit; keep it equal to limits.cpu or the pod is throttled.
+            - name: OMP_NUM_THREADS
+              value: "8"
+          resources:
+            requests:
+              # Idle it is small; Whisper large-v3-turbo stays loaded (~3 GB)
+              # once the first video has run.
+              cpu: "500m"
+              memory: "3Gi"
+            limits:
+              # compose: 8g — Whisper on CPU plus Docling's VideoPipeline and
+              # one decoded frame stream.
+              cpu: "8"
+              memory: "8Gi"
+          volumeMounts:
+            # Reads rag-files/pending/ only; never writes the shared volume.
+            - name: shared
+              mountPath: /mnt/data/shared
+              readOnly: true
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8095
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8095
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 6
+          # Lenient: a long video keeps every core busy, and a restart would
+          # throw that video's work away.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8095
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 10
+      volumes:
+        - name: shared
+          persistentVolumeClaim:
+            claimName: pvc-shared
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kuloko-video
+  namespace: rag
+spec:
+  type: ClusterIP
+  selector:
+    app: kuloko-video
+  ports:
+    - port: 8095
+      targetPort: 8095

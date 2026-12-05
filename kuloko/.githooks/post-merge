@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Restore +x on tracked shell scripts after git pull (merge).
+# Git stores mode in the index; Windows commits may land as 100644 without this hook.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+while IFS= read -r -d '' f; do
+  [[ -f "$f" ]] && chmod +x "$f"
+done < <(git ls-files -z '*.sh')

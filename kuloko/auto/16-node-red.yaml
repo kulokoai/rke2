@@ -1,0 +1,256 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: node-red
+  namespace: rag
+  labels:
+    app: node-red
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: node-red
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: node-red
+    spec:
+      securityContext:
+        fsGroup: 1000
+      initContainers:
+        - name: seed-flows
+          image: nodered/node-red:latest
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              # Overwrite Node-RED startup flows with ragtiny.json.
+              cp /seed/flows.json /mnt/data/node-red/flows.json
+              # Seed empty credentials file if absent to suppress
+              # "Encrypted credentials not found" warning.
+              [ -f /mnt/data/node-red/flows_cred.json ] || echo '{}' > /mnt/data/node-red/flows_cred.json
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          volumeMounts:
+            - name: data
+              mountPath: /mnt/data/node-red
+            - name: node-red-flows
+              mountPath: /seed
+        - name: install-deps
+          image: nodered/node-red:latest
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              cd /mnt/data/node-red
+              npm install form-data
+          volumeMounts:
+            - name: data
+              mountPath: /mnt/data/node-red
+      containers:
+        - name: node-red
+          image: nodered/node-red:latest
+          # nodered/node-red:latest is Alpine-based; use apk (not apt-get).
+          # Install qpdf + bash in the main container so exec nodes can run them.
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              # Ensure Node-RED shared directories exist even after fresh redeploys.
+              # Avoid brace expansion here: this pod starts under /bin/sh (not bash).
+              mkdir -p /mnt/data/shared/rag-files/pending /mnt/data/shared/rag-files/pending-code /mnt/data/shared/rag-files/processed /mnt/data/shared/rag-files/landing /mnt/data/shared/rag-files/failed /mnt/data/shared/rag-files/meta
+              apk add --no-cache qpdf bash
+              exec npm --prefix /usr/src/node-red start -- --userDir /mnt/data/node-red
+          env:
+            # Node-RED can OOM while parsing large flows.json and under heavy ingest load.
+            # 4Gi heap was insufficient on large pending/ backlogs (FATAL: JavaScript heap out of memory).
+            # Tune via auto/16-node-red.yaml; applied idempotently by auto/deploy.sh.
+            #
+            # 11264 pairs with INGEST_MAX_INFLIGHT=192 and the 14Gi pod limit below —
+            # i.e. the 24 GB reference box. Both are overridden at deploy time by the
+            # selected hardware profile (RAG_PROFILE=gpu-16gb drops them to 6144 in an
+            # 8Gi pod), so this literal is the safe-by-default value for a bare
+            # `kubectl apply -f` of this file, not the value every box runs.
+            - name: NODE_OPTIONS
+              value: "--max-old-space-size=11264"
+            # Qdrant query candidate count (top-k) for /query retrieval flow.
+            - name: QDRANT_TOP_K
+              value: "60"
+            # Shared secret used to authenticate callbacks from Node-RED to the CXO UI.
+            - name: INGESTION_CALLBACK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: ingestion-callback
+                  key: secret
+            # Base URL of the CXO UI BFF (Next.js) reachable within the cluster.
+            - name: BFF_CALLBACK_URL
+              value: "http://rag-ui.rag.svc.cluster.local"
+            # Hybrid dense+sparse retrieval (sparse-embed CPU sidecar).
+            - name: HYBRID_SPARSE_ENABLED
+              value: "1"
+            - name: SPARSE_EMBED_URL
+              value: "http://sparse-embed.rag.svc.cluster.local:8080"
+            - name: OLLAMA_CHAT_MODEL_GENERAL
+              value: "qwen2.5:14b-instruct-q4_K_M"
+            - name: OLLAMA_CHAT_MODEL_PHI4
+              value: "phi4:14b-q4_K_M"
+            # Docling API (same namespace — short DNS name is enough in-cluster).
+            - name: DOCLING_BASE_URL
+              value: "http://docling:5001"
+            # Runtime ingest tuning (read by Node-RED flow nodes via env.get).
+            # Backpressure for drop-and-forget bulk imports (see auto/DEPLOY.md).
+            - name: INGEST_EMBED_BATCH
+              value: "128"
+            - name: INGEST_EMBED_BATCH_INTERVAL_SEC
+              value: "0.25"
+            - name: INGEST_EMBED_MAX_RETRIES
+              value: "5"
+            - name: INGEST_EMBED_MAX_SPLITS
+              value: "4"
+            - name: INGEST_AUTO_REQUEUE_FAILED
+              value: "1"
+            - name: INGEST_FAILED_REQUEUE_PER_POLL
+              value: "80"
+            - name: INGEST_FAILED_MAX_RETRIES
+              value: "12"
+            - name: INGEST_MAX_INFLIGHT
+              value: "192"
+            - name: INGEST_MAX_FILES_PER_POLL
+              value: "400"
+            - name: INGEST_DEDUPE_TTL_SEC
+              value: "300"
+            - name: INGEST_INFLIGHT_MAX_SEC
+              value: "900"
+            - name: INGEST_STALE_PROCESSING_SEC
+              value: "300"
+            - name: INGEST_STALE_PENDING_SEC
+              value: "600"
+            - name: DOCLING_MAX_WAIT_SEC
+              value: "600"
+            # Docling: fast text pass first, OCR retry when extract is empty/thin (see patch-flows-docling-hybrid.cjs).
+            - name: DOCLING_TWO_PASS_OCR
+              value: "1"
+            - name: DOCLING_OCR_RETRY_MIN_CHARS
+              value: "80"
+            - name: DOCLING_OCR_RETRY_MIN_CHARS_PER_PAGE
+              value: "400"
+            - name: PRE_INGEST_ENABLED
+              value: "1"
+            - name: PRE_INGEST_URL
+              value: "http://pre-ingest:8090"
+            - name: PRE_INGEST_TIMEOUT_MS
+              value: "8000"
+            - name: PRE_INGEST_FASTPATH_MIN_CHARS
+              value: "200"
+            - name: PRE_INGEST_FASTPATH_MAX_IMG_COVERAGE
+              value: "0.15"
+            - name: PRE_INGEST_FASTPATH_MIN_CHARS_PER_PAGE
+              value: "400"
+            - name: OLLAMA_EMBED_TIMEOUT_MS
+              value: "300000"
+            # Upload PDF routing (see patch-flows-pdf-conditional-split.cjs).
+            - name: PDF_PAGE_SPLIT
+              value: "conditional"
+            - name: PDF_SPLIT_MIN_PAGES
+              value: "80"
+            - name: PDF_SPLIT_MAX_MB
+              value: "0"
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          ports:
+            - containerPort: 1880
+          volumeMounts:
+            - name: data
+              mountPath: /mnt/data/node-red
+            - name: shared
+              mountPath: /mnt/data/shared
+          # Overridden at deploy time by `kubectl set resources` from
+          # ${NODE_RED_MEMORY_LIMIT} / ${NODE_RED_MEMORY_REQUEST}, which the selected
+          # RAG_PROFILE sets (gpu-16gb -> 8Gi/3Gi, gpu-24gb -> 14Gi/6Gi). The values
+          # here are the 24 GB reference pair, deliberately the more generous of the
+          # two so a bare `kubectl apply -f` of this file can never put an 11 GiB heap
+          # inside too small a pod.
+          resources:
+            requests:
+              memory: "6Gi"
+              cpu: "200m"
+            limits:
+              memory: "14Gi"
+              cpu: "4"
+          # Main container runs apk add before npm start; :1880 is late. startupProbe prevents
+          # liveness/readiness from killing the pod while large flows.json loads.
+          startupProbe:
+            httpGet:
+              path: /
+              port: 1880
+            failureThreshold: 60
+            periodSeconds: 10
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 1880
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 1880
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pvc-node-red
+        - name: node-red-flows
+          configMap:
+            name: node-red-flows
+        - name: shared
+          persistentVolumeClaim:
+            claimName: pvc-shared
+
+---
+# Default Service — used by nodered.rag.local (editor WebSockets).
+# The editor uses long-lived WebSockets; without a long idleConnTimeout Traefik
+# closes the connection and the editor shows "lost connection to server".
+apiVersion: v1
+kind: Service
+metadata:
+  name: node-red
+  namespace: rag
+  annotations:
+    traefik.ingress.kubernetes.io/service.serverstransport: rag-query-long-timeout@kubernetescrd
+spec:
+  type: ClusterIP
+  selector:
+    app: node-red
+  ports:
+    - port: 1880
+      targetPort: 1880
+
+---
+# Same pods as node-red — only for Traefik routes that need long /query (and /upload) timeouts.
+apiVersion: v1
+kind: Service
+metadata:
+  name: node-red-query
+  namespace: rag
+  annotations:
+    traefik.ingress.kubernetes.io/service.serverstransport: rag-query-long-timeout@kubernetescrd
+spec:
+  type: ClusterIP
+  selector:
+    app: node-red
+  ports:
+    - port: 1880
+      targetPort: 1880

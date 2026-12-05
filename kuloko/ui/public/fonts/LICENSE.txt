@@ -1,0 +1,10 @@
+Self-hosted web fonts for the Kuloko appliance UI (no runtime or
+build-time network fetches — sovereignty/no-egress requirement).
+
+- Manrope   (c) The Manrope Project Authors
+- DM Sans   (c) The DM Sans Project Authors
+- Rajdhani  (c) Indian Type Foundry
+
+All three are licensed under the SIL Open Font License 1.1
+(https://openfontlicense.org). Redistribution in product is permitted;
+the fonts remain under OFL and are not sold separately.

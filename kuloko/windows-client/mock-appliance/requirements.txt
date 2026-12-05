@@ -1,0 +1,6 @@
+# Pinned: an air-gapped product's dev dependencies get mirrored into an
+# internal index, so floating versions are a support problem later.
+fastapi==0.141.1
+uvicorn==0.53.0
+python-multipart==0.0.32
+pydantic==2.13.5

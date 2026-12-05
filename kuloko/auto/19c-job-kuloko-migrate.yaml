@@ -1,0 +1,44 @@
+# One-shot Alembic migrations for the control-plane database.
+# Runs as kuloko_admin so tables are owned by the admin role and kuloko_api keeps
+# only its grants (audit_log stays append-only at the DB layer). The long-running
+# kuloko-api pod NEVER receives the admin password — it is scoped to this Job.
+# Idempotent: `alembic upgrade head` at head is a no-op. deploy.sh deletes and
+# re-creates this Job on every run (qdrant-init pattern) and waits for it.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kuloko-api-migrate
+  namespace: rag
+spec:
+  backoffLimit: 6
+  template:
+    metadata:
+      labels:
+        app: kuloko-api-migrate
+    spec:
+      # k8s injects KULOKO_DB_PORT=tcp://<ip>:5432 for the `kuloko-db` Service, which
+      # collides with Settings.db_port (env_prefix KULOKO_). Disable service links.
+      enableServiceLinks: false
+      containers:
+        - name: migrate
+          image: kuloko-api:latest
+          imagePullPolicy: Never
+          command: ["alembic", "upgrade", "head"]
+          env:
+            - name: KULOKO_PG_SUPER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kuloko-secrets
+                  key: KULOKO_PG_SUPER_PASSWORD
+            # Settings requires these two even though migrations only use the admin DSN.
+            - name: KULOKO_PG_APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kuloko-secrets
+                  key: KULOKO_PG_APP_PASSWORD
+            - name: KULOKO_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kuloko-secrets
+                  key: KULOKO_REDIS_PASSWORD
+      restartPolicy: OnFailure

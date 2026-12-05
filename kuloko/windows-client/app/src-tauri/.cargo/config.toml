@@ -1,0 +1,17 @@
+# Windows common-controls v6 for every binary in this package, tests included.
+#
+# `tauri-build` embeds an application manifest into the main executable, and
+# that manifest is what binds it to comctl32 version 6. Integration test
+# binaries get no such manifest, so they bind to the v5 copy in System32
+# instead — which does not export the functions the window code imports. The
+# test binary then fails to start at all, with STATUS_ENTRYPOINT_NOT_FOUND
+# (0xc0000139) and no output whatsoever, before `main` ever runs.
+#
+# `/MANIFESTDEPENDENCY` adds the same dependency to the linker-generated
+# manifest for every binary, which is what `tests/command_surface.rs` needs to
+# construct a window on Tauri's mock runtime.
+[target.'cfg(windows)']
+rustflags = [
+    "-C",
+    "link-arg=/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'",
+]

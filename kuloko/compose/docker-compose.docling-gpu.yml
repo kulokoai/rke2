@@ -1,0 +1,49 @@
+# =============================================================================
+# Override: give Docling the GPU. This is the INGEST half of the single-GPU
+# mode-lock (layered by mode.sh together with docker-compose.ingest.yml).
+#
+# Single physical GPU: this is SAFE to layer here because ingest mode also
+# unloads Ollama's 14B chat model (OLLAMA_KEEP_ALIVE=0, see ingest override), so
+# the only things resident on the card are GPU-Docling's OCR/layout/table models
+# (~2-3 GB) and Ollama's tiny embed model (nomic 137m, ~0.3 GB) — they co-reside
+# with headroom on the 24 GB card. The mode-lock guarantees the heavy chat model
+# is NOT generating while Docling OCR runs, so there is never real contention.
+#   serve mode (default): Docling is CPU (base file), Ollama owns the GPU.
+#   ingest mode         : this override flips Docling to CUDA.  (mode.sh ingest)
+#
+# Two corrections vs the original draft of this file:
+#   1. The accelerator env var docling actually reads is DOCLING_DEVICE
+#      (pydantic env_prefix "DOCLING_" + field "device"). The old
+#      DOCLING_SERVE_DEVICE was a no-op — docling never read it.
+#   2. The stock docling-serve:v1.22.0 image ships torch 2.12.0+cu130 (CUDA 13),
+#      which refuses to run on MUBAI's WSL driver (CUDA 12.8). We build a derived
+#      image (docling-gpu/Dockerfile) pinning torch to the cu128 build so the
+#      card is actually used. Same docling app/version, only the torch CUDA
+#      backend changes. Without this, GPU-Docling silently falls back to CPU.
+#
+# Dual-GPU future: with two cards, drop the mode-lock entirely — pin Ollama to
+# device 0 and Docling to device 1 (device_ids below + on ollama) and run both
+# phases at once. See README "Dual-GPU future".
+# =============================================================================
+services:
+  docling:
+    image: kuloko-docling-gpu:latest
+    build:
+      context: ./docling-gpu
+    environment:
+      # Correct var (DOCLING_DEVICE) — make docling pick the card.
+      DOCLING_DEVICE: "cuda"
+      # Legacy no-op kept only so a grep for the old name still resolves.
+      DOCLING_SERVE_DEVICE: "cuda"
+      # Expose the card + the CUDA *compute* libs (utility alone only gives
+      # nvidia-smi; without compute, torch.cuda.is_available() is False on WSL).
+      NVIDIA_VISIBLE_DEVICES: "all"
+      NVIDIA_DRIVER_CAPABILITIES: "compute,utility"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              # Dual-GPU: set device_ids: ["1"] here and ["0"] on ollama.
+              count: 1
+              capabilities: [gpu]

@@ -1,0 +1,15 @@
+{
+  "_comment": "WP-AC1: source -> document_name. One table for kuloko-api's governance.parent_of (backend/tests/test_access_pushdown.py), the Postgres form in routers/ingestion.py, and the flow stamp in scripts/patch-flows-document-name-payload.cjs (tests/document_name_payload.test.cjs).",
+  "cases": [
+    ["report.pdf", "report.pdf"],
+    ["report-page-3.pdf", "report.pdf"],
+    ["Report-Page-12.PDF", "Report.PDF"],
+    ["a-page-1-page-2.pdf", "a-page-1.pdf"],
+    ["minutes-page-.pdf", "minutes-page-.pdf"],
+    ["scan-page-7.png", "scan-page-7.png"],
+    ["notes.txt", "notes.txt"],
+    ["-page-4.pdf", "-page-4.pdf"],
+    ["x-page-04.pdf", "x.pdf"],
+    ["video clip.mp4", "video clip.mp4"]
+  ]
+}

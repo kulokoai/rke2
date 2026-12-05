@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Kuloko QA",
+  "identifier": "ai.kuloko.prep.qa",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Kuloko (QA)",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 700,
+        "resizable": true,
+        "center": true
+      }
+    ]
+  },
+  "bundle": {
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "perMachine",
+        "startMenuFolder": "Kuloko QA",
+        "installerHooks": "./installer/qa/hooks.generated.nsh"
+      }
+    }
+  }
+}

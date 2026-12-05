@@ -1,0 +1,21 @@
+###############################################
+# Nginx config for static-files
+###############################################
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-config
+  namespace: rag
+data:
+  default.conf: |
+    server {
+      listen 80;
+      root /usr/share/nginx/html;
+      index chat.html;
+      autoindex on;
+      location / {
+        autoindex on;
+        add_header Access-Control-Allow-Origin *;
+      }
+    }
+

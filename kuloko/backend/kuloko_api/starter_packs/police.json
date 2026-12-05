@@ -1,0 +1,60 @@
+{
+  "id": "police",
+  "name": "Police service",
+  "description": "Protected A/B/C, police roles and labels, restricted cases for investigations, and a records officer as custodian.",
+  "restricted_cases": true,
+  "levels": [
+    {"code": "UNCLASSIFIED", "display_label": "Unclassified", "hidden": false},
+    {"code": "PROTECTED_A", "display_label": "Protected A", "hidden": false},
+    {"code": "PROTECTED_B", "display_label": "Protected B", "hidden": false},
+    {"code": "PROTECTED_C", "display_label": "Protected C", "hidden": false}
+  ],
+  "labels": [
+    {"key": "patrol", "label": "Patrol", "visibility": "open"},
+    {"key": "major-crime", "label": "Major Crime", "visibility": "need_to_know"},
+    {"key": "professional-standards", "label": "Professional Standards", "visibility": "need_to_know"}
+  ],
+  "roles": [
+    {
+      "name": "Constable",
+      "description": "Front-line officer: patrol records up to Protected A.",
+      "levels": ["UNCLASSIFIED", "PROTECTED_A"],
+      "labels": ["patrol"],
+      "permissions": ["query.run", "query.history.view", "query.feedback", "source.view", "source.upload", "prompt.use"]
+    },
+    {
+      "name": "Detective",
+      "description": "Investigator: major crime files up to Protected B.",
+      "levels": ["UNCLASSIFIED", "PROTECTED_A", "PROTECTED_B"],
+      "labels": ["patrol", "major-crime"],
+      "permissions": ["query.run", "query.history.view", "query.feedback", "source.view", "source.upload", "prompt.use", "prompt.create.personal", "agent.run", "documents.compartment"]
+    },
+    {
+      "name": "Major Crime Supervisor",
+      "description": "Leads investigations; may open restricted cases.",
+      "levels": ["UNCLASSIFIED", "PROTECTED_A", "PROTECTED_B", "PROTECTED_C"],
+      "labels": ["patrol", "major-crime", "professional-standards"],
+      "permissions": ["query.run", "query.history.view", "query.feedback", "source.view", "source.upload", "prompt.use", "prompt.create.personal", "agent.run", "documents.compartment", "documents.legalhold", "classification.downgrade", "cases.create"]
+    },
+    {
+      "name": "Records Officer",
+      "description": "Custodian of restricted cases: sees case codes and members, never their documents.",
+      "levels": ["UNCLASSIFIED", "PROTECTED_A", "PROTECTED_B"],
+      "labels": [],
+      "permissions": ["source.view", "documents.legalhold", "documents.govern", "cases.custodian"]
+    },
+    {
+      "name": "Analyst",
+      "description": "Crime analyst: searches and runs research agents.",
+      "levels": ["UNCLASSIFIED", "PROTECTED_A", "PROTECTED_B"],
+      "labels": ["patrol", "major-crime"],
+      "permissions": ["query.run", "query.history.view", "source.view", "prompt.use", "prompt.create.personal", "agent.run", "agent.create"]
+    }
+  ],
+  "case_types": [
+    {"name": "Internal investigation", "review_interval_days": 90, "roles": ["Major Crime Supervisor"]},
+    {"name": "Major crime", "review_interval_days": 90, "roles": ["Major Crime Supervisor"]},
+    {"name": "Informant handling", "review_interval_days": 30, "roles": ["Major Crime Supervisor"]}
+  ],
+  "custodian_role": "Records Officer"
+}

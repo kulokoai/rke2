@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Auto-bump the appliance build number on every push.
+#
+# Behavior:
+#   - If the most recent commit is already a "chore: bump build to N" commit,
+#     the push proceeds untouched (prevents recursion when re-pushing).
+#   - Otherwise the hook bumps ui/version.json, creates a fresh build-bump
+#     commit on top of HEAD, then aborts the push and asks you to rerun it
+#     so the new commit is included.
+#
+# Install once per clone:
+#     git config core.hooksPath .githooks
+#
+# Bypass for emergencies:  git push --no-verify
+
+set -e
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+HOOK_NAME="bump"
+
+# Don't bump while a rebase / merge / cherry-pick is in progress; HEAD is
+# transient and a hook commit would corrupt the in-progress operation.
+GIT_DIR="$(git rev-parse --git-dir)"
+for state_dir in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD; do
+  if [ -e "$GIT_DIR/$state_dir" ]; then
+    echo "[$HOOK_NAME] in-progress git operation detected ($state_dir); skipping build bump."
+    exit 0
+  fi
+done
+
+head_msg=$(git log -1 --pretty=%s 2>/dev/null || echo "")
+if echo "$head_msg" | grep -qE '^chore: bump build to [0-9]+$'; then
+  exit 0
+fi
+
+if [ ! -f "$REPO_ROOT/ui/version.json" ]; then
+  echo "[$HOOK_NAME] ui/version.json not found; cannot bump. Allowing push."
+  exit 0
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "[$HOOK_NAME] node not on PATH; cannot bump build. Allowing push."
+  exit 0
+fi
+
+before=$(node "$REPO_ROOT/scripts/bump-version.cjs" show)
+node "$REPO_ROOT/scripts/bump-version.cjs" build >/dev/null
+after=$(node "$REPO_ROOT/scripts/bump-version.cjs" show)
+new_build=$(node -e "console.log(require('$REPO_ROOT/ui/version.json').build)")
+
+git add "$REPO_ROOT/ui/version.json"
+git commit --no-verify -m "chore: bump build to $new_build" >/dev/null
+
+cat <<EOF
+
+[$HOOK_NAME] $before -> $after
+[$HOOK_NAME] Created build-bump commit; rerun your push so it ships with this batch.
+[$HOOK_NAME] (Use 'git push --no-verify' to skip the auto-bump.)
+
+EOF
+
+exit 1

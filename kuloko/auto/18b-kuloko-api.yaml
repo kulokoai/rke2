@@ -1,0 +1,179 @@
+###############################################
+# kuloko-api — FastAPI control plane (auth, RBAC, audit, query/ingest gateway).
+# Ported from compose/docker-compose.yml (kuloko-api).
+#
+# Image kuloko-api:latest is built from backend/ and imported into k3s
+# containerd by auto/deploy.sh (imagePullPolicy: Never).
+#
+# The Service MUST be named `kuloko-api` in namespace `rag`: rag-ui's ingestion
+# callback relay forwards to http://kuloko-api:8000 (ui/.../events/internal).
+# Traefik routes /api/* on query.rag.local to this Service (30-ingress.yaml).
+#
+# DB / Redis / Node-RED / Qdrant / Ollama / sparse-embed / reranker URLs use the
+# in-code defaults, which match the Service names in this namespace.
+###############################################
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kuloko-api
+  namespace: rag
+  labels:
+    app: kuloko-api
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: kuloko-api
+  template:
+    metadata:
+      labels:
+        app: kuloko-api
+    spec:
+      # k8s injects KULOKO_DB_PORT=tcp://<ip>:5432 for the `kuloko-db` Service, which
+      # collides with Settings.db_port (env_prefix KULOKO_). Disable service links.
+      enableServiceLinks: false
+      containers:
+        - name: kuloko-api
+          image: kuloko-api:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8000
+          env:
+            - name: KULOKO_ENV
+              value: "prod"
+            # The API connects as the non-superuser kuloko_api role; it never
+            # receives the admin password (that is scoped to the migrate Job).
+            - name: KULOKO_PG_APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kuloko-secrets
+                  key: KULOKO_PG_APP_PASSWORD
+            - name: KULOKO_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kuloko-secrets
+                  key: KULOKO_REDIS_PASSWORD
+            - name: KULOKO_TOTP_ENC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: kuloko-secrets
+                  key: KULOKO_TOTP_ENC_KEY
+            # Same shared HMAC secret Node-RED and rag-ui hold (callback relay).
+            - name: KULOKO_INGESTION_CALLBACK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: ingestion-callback
+                  key: secret
+            # Bearer token for https://ollama.rag.local. Optional so a missing
+            # secret does not take down the control plane; the edge then
+            # refuses every request. Not the developer-api key.
+            - name: KULOKO_OLLAMA_EDGE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ollama-edge
+                  key: api-key
+                  optional: true
+            # OpenCV face service in this namespace. The vision model is overridden
+            # from IMAGE_VISION_MODEL by kuloko_deploy_api after apply.
+            - name: KULOKO_FACE_URL
+              value: "http://opencv-face:3000"
+            - name: KULOKO_FACE_VISION_MODEL
+              value: "qwen3-vl:4b-instruct"
+            - name: KULOKO_FACE_COLLECTION
+              value: "faces"
+            - name: KULOKO_FACE_DESCRIPTION_COLLECTION
+              value: "frdescription"
+            - name: KULOKO_FACE_EMBED_DIM
+              value: "128"
+            # Same-person cosine floor. OpenCV's sample 0.363 kept different people.
+            - name: KULOKO_FACE_IMAGE_MIN_SCORE
+              value: "0.60"
+            - name: KULOKO_FACE_IMAGE_SCORE_GAP
+              value: "0.10"
+            # Off unless deploy.sh sets it. QA: KULOKO_VIDEO_INGEST_ENABLED=true ./auto/deploy.sh
+            - name: KULOKO_VIDEO_INGEST_ENABLED
+              value: "false"
+            # WP-V5: index faces seen in videos (face search finds the moment),
+            # and since 2026-11-06 faces in images uploaded as documents.
+            # Per agency, off by default. QA: KULOKO_VIDEO_FACE_INDEX=true ./auto/deploy.sh
+            - name: KULOKO_VIDEO_FACE_INDEX
+              value: "false"
+            # Prep video Docling JSON cap. Over → accepted-fallback (appliance
+            # prepares the video). deploy.sh may override. Default 2 GiB.
+            - name: KULOKO_VIDEO_MAX_EXTRACTION_BYTES
+              value: "2147483648"
+            # External read-only SQL. Off by default; kuloko_deploy_api sets
+            # host/user/enabled from custom.conf. Password is optional so a
+            # site without the feature does not need the secret key.
+            - name: KULOKO_STRUCTURED_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kuloko-secrets
+                  key: KULOKO_STRUCTURED_DB_PASSWORD
+                  optional: true
+            # Filesystem inventory loader (DB inventory on kuloko-db). Optional
+            # so boxes without the inventory deploy keys still start; /api/inventory
+            # then reports not configured.
+            - name: KULOKO_INVENTORY_LOADER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kuloko-secrets
+                  key: KULOKO_INVENTORY_LOADER_PASSWORD
+                  optional: true
+          volumeMounts:
+            # rag-files/* — native finalize moves pending/ -> processed|failed/ (needs rw).
+            - name: shared
+              mountPath: /mnt/data/shared
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "1Gi"
+            limits:
+              # Must clear KULOKO_VIDEO_MAX_EXTRACTION_BYTES (2 GiB default):
+              # prepare() loads the desktop document into this process.
+              memory: "8Gi"
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: shared
+          persistentVolumeClaim:
+            claimName: pvc-shared
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kuloko-api
+  namespace: rag
+  annotations:
+    # /api/query can stream for up to the flow's 600s generate timeout + margin
+    # (same ServersTransport rag-ui uses; defined in 30-ingress.yaml).
+    traefik.ingress.kubernetes.io/service.serverstransport: rag-query-long-timeout@kubernetescrd
+spec:
+  type: ClusterIP
+  selector:
+    app: kuloko-api
+  ports:
+    - port: 8000
+      targetPort: 8000

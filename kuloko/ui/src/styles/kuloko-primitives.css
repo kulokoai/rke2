@@ -1,0 +1,390 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   WP-UX6-γ — the four primitives' styles.
+
+   EVERY VALUE IN THIS FILE IS A TOKEN. If you find yourself typing a px or a
+   hex here, the token is missing — add it to kuloko-tokens.css instead. That
+   rule is the only thing that keeps this from becoming the ninth card style.
+
+   Namespaced `k-ui-` to sit alongside the legacy `.card`/`.k-card`
+   vocabulary during the screen-by-screen migration (UX6-ε).
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── CARD ──────────────────────────────────────────────────────────────── */
+.k-ui-card {
+  background: var(--k-surface-raised);
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-lg);
+  box-shadow: var(--k-shadow-card);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;               /* let the card shrink inside a grid track */
+  overflow: hidden;
+}
+
+/* Direction rule 2 — no card within a card. A nested card is flattened to a
+   plain block rather than silently rendering two borders. */
+.k-ui-card .k-ui-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.k-ui-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--k-space-3);
+  padding: var(--k-space-3) var(--k-space-4);
+  border-bottom: 1px solid var(--k-border-subtle);
+  background: var(--k-surface-sunken);
+}
+
+.k-ui-card__titles { min-width: 0; }
+
+.k-ui-card__title {
+  font-family: var(--k-font-heading);
+  font-size: var(--k-text-sm);
+  font-weight: var(--k-weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--k-text);
+  margin: 0;
+}
+
+.k-ui-card__meta {
+  font-family: var(--k-font-body);
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+  margin: var(--k-space-1) 0 0;
+  line-height: var(--k-leading-normal);
+}
+
+.k-ui-card__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  flex-shrink: 0;
+}
+
+.k-ui-card__body { padding: var(--k-space-4); flex: 1; min-width: 0; }
+.k-ui-card__body--flush { padding: 0; }
+
+.k-ui-card__foot {
+  padding: var(--k-space-2) var(--k-space-4);
+  border-top: 1px solid var(--k-border-subtle);
+  background: var(--k-surface-sunken);
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+
+/* ── FORM ROW ──────────────────────────────────────────────────────────── */
+/* The grid IS the fix for UX2 F7: a fixed control column, an auto label
+   column, and a description column that takes everything left over. */
+.k-ui-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--k-space-3);
+  padding: var(--k-space-2) var(--k-space-3);
+  border-bottom: 1px solid var(--k-border-subtle);
+  font-family: var(--k-font-body);
+  font-size: var(--k-text-md);
+  line-height: var(--k-leading-tight);
+  color: var(--k-text);
+  cursor: default;
+}
+
+.k-ui-row:last-child { border-bottom: 0; }
+
+label.k-ui-row { cursor: pointer; }
+label.k-ui-row:hover { background: var(--k-surface-hover); }
+
+.k-ui-row--disabled { opacity: 0.55; }
+label.k-ui-row--disabled { cursor: not-allowed; }
+label.k-ui-row--disabled:hover { background: transparent; }
+
+.k-ui-row__control {
+  display: inline-flex;
+  align-items: center;
+  /* nudge the control onto the text baseline rather than the box baseline */
+  transform: translateY(2px);
+}
+
+.k-ui-row__label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--k-space-2);
+  min-width: 0;
+}
+
+.k-ui-row__name { font-weight: var(--k-weight-medium); white-space: nowrap; }
+
+/* LEFT-aligned, beside its label. UX2 F7 found these right-aligned against
+   left-aligned descriptions, which is what made the column unreadable. */
+.k-ui-row__slug {
+  font-family: var(--k-font-mono);
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+  background: var(--k-surface-sunken);
+  border: 1px solid var(--k-border-subtle);
+  border-radius: var(--k-radius-sm);
+  padding: 0 var(--k-space-1);
+  white-space: nowrap;
+}
+
+.k-ui-row__desc {
+  color: var(--k-text-muted);
+  font-size: var(--k-text-sm);
+  min-width: 0;
+  /* One line. It is a description, not prose — the full text is the title
+     attribute if it truncates. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* At the end of the row, never floating mid-sentence (UX2 F7). */
+.k-ui-row__badge {
+  justify-self: end;
+  font-size: var(--k-text-2xs);
+  font-weight: var(--k-weight-semi);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--k-warn);
+  background: var(--k-warn-bg);
+  border-radius: var(--k-radius-pill);
+  padding: var(--k-space-1) var(--k-space-2);
+  white-space: nowrap;
+}
+
+/* Below the density target the description drops under the label rather
+   than squeezing to nothing. */
+@media (max-width: 900px) {
+  .k-ui-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: var(--k-space-1);
+  }
+  .k-ui-row__desc { grid-column: 2 / -1; white-space: normal; }
+}
+
+/* ── BANNER (WP-UX5-γ StandingBanner) ──────────────────────────────────── */
+.k-ui-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-3);
+  flex-wrap: wrap;
+  padding: var(--k-space-2) var(--k-space-4);
+  border-bottom: 1px solid var(--k-border);
+  font-family: var(--k-font-body);
+  font-size: var(--k-text-sm);
+  line-height: var(--k-leading-normal);
+}
+
+.k-ui-banner--warn { background: var(--k-warn-bg); color: var(--k-text); }
+.k-ui-banner--info { background: var(--k-info-bg); color: var(--k-text); }
+.k-ui-banner__icon { font-size: var(--k-text-lg); flex-shrink: 0; }
+.k-ui-banner__text { flex: 1; min-width: 240px; }
+.k-ui-banner__action {
+  white-space: nowrap;
+  font-weight: var(--k-weight-semi);
+  color: var(--k-text);
+}
+
+/* ── CONFIRM DIALOG ────────────────────────────────────────────────────── */
+.k-ui-dialog__backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--k-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--k-space-5);
+  z-index: 1000;
+}
+
+.k-ui-dialog {
+  background: var(--k-surface-raised);
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-lg);
+  box-shadow: var(--k-shadow-pop);
+  width: min(480px, 100%);
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: var(--k-space-5);
+  font-family: var(--k-font-body);
+  color: var(--k-text);
+}
+
+.k-ui-dialog__title {
+  font-family: var(--k-font-heading);
+  font-size: var(--k-text-xl);
+  font-weight: var(--k-weight-bold);
+  margin: 0 0 var(--k-space-3);
+  color: var(--k-text);
+}
+
+.k-ui-dialog__body {
+  font-size: var(--k-text-md);
+  line-height: var(--k-leading-normal);
+  color: var(--k-text-muted);
+  margin-bottom: var(--k-space-5);
+}
+
+.k-ui-dialog__body ul {
+  margin: var(--k-space-2) 0 0;
+  padding-left: var(--k-space-5);
+}
+.k-ui-dialog__body li { margin-bottom: var(--k-space-1); }
+
+.k-ui-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--k-space-2);
+}
+
+/* ── BUTTON ────────────────────────────────────────────────────────────── */
+/* Declares its OWN background — the .k-btn defect (UX2: no background, so it
+   inherited near-black from `:where(button)` in globals.css) is exactly what
+   this must not repeat. Every variant sets background explicitly. */
+.k-ui-btn {
+  font-family: var(--k-font-body);
+  font-size: var(--k-text-md);
+  font-weight: var(--k-weight-medium);
+  padding: var(--k-space-2) var(--k-space-4);
+  border-radius: var(--k-radius-md);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background var(--k-transition), border-color var(--k-transition);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  background: var(--k-surface-raised);
+  color: var(--k-text);
+}
+
+.k-ui-btn--primary { background: var(--k-accent); color: var(--k-accent-text); border-color: var(--k-accent); }
+.k-ui-btn--primary:hover:not(:disabled) { background: var(--k-accent-hover); border-color: var(--k-accent-hover); }
+
+.k-ui-btn--secondary { background: transparent; color: var(--k-text); border-color: var(--k-border); }
+.k-ui-btn--secondary:hover:not(:disabled) { border-color: var(--k-border-strong); background: var(--k-surface-hover); }
+
+.k-ui-btn--danger { background: var(--k-danger-bg); color: var(--k-danger); border-color: var(--k-danger); }
+.k-ui-btn--danger:hover:not(:disabled) { background: var(--k-danger); color: var(--k-text-inverse); }
+
+.k-ui-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   WP-UX6-δ — the dashboard. The reference implementation's own layout:
+   tokens only, no new primitive, no bespoke card.
+
+   The grid is auto-fill/minmax rather than a fixed column count so the tile
+   set can shrink to whatever the caller is entitled to see WITHOUT leaving
+   a hole where a tile was withheld. A fixed 3-column grid would make an
+   omitted tile visible as a gap, which is a weak oracle.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.k-dash {
+  padding: var(--k-space-5);
+  font-family: var(--k-font-body);
+  color: var(--k-text);
+  background: var(--k-surface);
+  min-height: 100%;
+}
+
+.k-dash__head { margin-bottom: var(--k-space-5); }
+
+.k-dash__title {
+  font-family: var(--k-font-heading);
+  font-size: var(--k-text-2xl);
+  font-weight: var(--k-weight-bold);
+  letter-spacing: 0.02em;
+  margin: 0;
+  color: var(--k-text);
+}
+
+.k-dash__sub {
+  font-size: var(--k-text-sm);
+  color: var(--k-text-muted);
+  margin: var(--k-space-1) 0 0;
+}
+
+.k-dash__degraded,
+.k-dash__loading {
+  font-size: var(--k-text-sm);
+  color: var(--k-text-muted);
+  margin: 0 0 var(--k-space-4);
+}
+
+.k-dash__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--k-space-4);
+  align-items: start;
+}
+
+/* Metrics wrap rather than scroll: at the 1366px density target a card
+   holds three across, and below it they reflow. */
+.k-dash__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--k-space-5);
+}
+
+.k-dash__metric { display: flex; flex-direction: column; min-width: 0; }
+
+.k-dash__value {
+  font-family: var(--k-font-heading);
+  font-size: var(--k-text-3xl);
+  font-weight: var(--k-weight-bold);
+  line-height: var(--k-leading-tight);
+  color: var(--k-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Direction rule 7 — colour is never the only carrier of meaning. The tone
+   colours the numeral, and the LABEL beside it always says what it means. */
+.k-dash__metric[data-tone="ok"]     .k-dash__value { color: var(--k-ok); }
+.k-dash__metric[data-tone="warn"]   .k-dash__value { color: var(--k-warn); }
+.k-dash__metric[data-tone="danger"] .k-dash__value { color: var(--k-danger); }
+
+.k-dash__label {
+  font-size: var(--k-text-sm);
+  color: var(--k-text-muted);
+  font-weight: var(--k-weight-medium);
+}
+
+.k-dash__hint {
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+  opacity: 0.85;
+  margin-top: var(--k-space-1);
+}
+
+.k-dash__foot {
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+  margin: var(--k-space-3) 0 0;
+  line-height: var(--k-leading-normal);
+}
+
+/* ── WP-UX6-η: navigation tiers ─────────────────────────────────────────── */
+/* The heading is a LABEL, not a control: it is never clickable, because a
+   tier is a grouping and not a destination. Small, uppercase and quiet — it
+   orients without competing with the items under it. */
+.navTier { display: contents; }
+
+.navTierHeading {
+  font-family: var(--k-font-heading);
+  font-size: var(--k-text-2xs);
+  font-weight: var(--k-weight-bold);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--k-text-muted);
+  padding: var(--k-space-4) var(--k-space-3) var(--k-space-1);
+  user-select: none;
+}
+
+/* The first tier heading sits directly under the chat panel and needs less
+   air above it than the ones separating tiers. */
+.navTier:first-of-type .navTierHeading { padding-top: var(--k-space-2); }

@@ -1,0 +1,146 @@
+###############################################
+# Docling CPU replica — extra ingest conversion capacity on idle CPU cores.
+#
+# Runs the same docling-serve image as auto/13-docling.yaml but forced to CPU
+# (no GPU request, GPU hidden from the container), so it never competes with
+# Ollama/Docling-GPU for the time-sliced card.
+#
+# It gets its OWN Service (docling-cpu). Docling-serve task state is
+# in-memory per pod, so the Node-RED flow pins each file to one backend
+# (scripts/patch-flows-docling-route.cjs). DOCLING_CPU_SHARE on the Node-RED
+# deployment controls the percentage of files routed here (0 disables).
+###############################################
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: docling-cpu
+  namespace: rag
+  labels:
+    app: docling-cpu
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: docling-cpu
+  progressDeadlineSeconds: 1800
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: docling-cpu
+    spec:
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+      containers:
+        - name: docling-cpu
+          # Same image as the GPU pod. Keep the tag in sync with auto/13-docling.yaml.
+          image: kuloko-docling:v1.33.0
+          imagePullPolicy: Never
+          workingDir: /mnt/data/shared/docling-scratch
+          ports:
+            - containerPort: 5001
+          env:
+            - name: DOCLING_SERVE_ENABLE_UI
+              value: "false"
+            - name: DOCLING_SERVE_SCRATCH_PATH
+              value: /mnt/data/shared/docling-scratch
+            - name: DOCLING_SERVE_SINGLE_USE_RESULTS
+              value: "false"
+            - name: GRADIO_ALLOWED_PATHS
+              value: /mnt/data/shared
+            - name: GRADIO_TEMP_DIR
+              value: /mnt/data/shared/docling-scratch
+            - name: DOCLING_SERVE_ENABLE_REMOTE_SERVICES
+              value: "false"
+            # CPU-only on purpose: this replica adds conversion throughput
+            # from idle cores without touching the time-sliced GPU.
+            # DOCLING_DEVICE is the variable docling reads.
+            - name: DOCLING_DEVICE
+              value: "cpu"
+            - name: DOCLING_SERVE_DEVICE
+              value: "cpu"
+            # The CUDA base image sets NVIDIA_VISIBLE_DEVICES=all and the
+            # node's default containerd runtime is nvidia — hide the GPU
+            # explicitly so torch cannot grab VRAM from this pod.
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "void"
+            # 8 -> 12 for the 32-core host. DOCLING_NUM_WORKERS here is a first-boot
+            # literal only — deploy.sh:616 overwrites it from ${DOCLING_CPU_NUM_WORKERS},
+            # so auto/custom.conf is the authority for that one.
+            - name: DOCLING_NUM_WORKERS
+              value: "12"
+            - name: OCR_THREADS
+              value: "12"
+            - name: OMP_NUM_THREADS
+              value: "12"
+            - name: OPENBLAS_NUM_THREADS
+              value: "1"
+            - name: MKL_NUM_THREADS
+              value: "1"
+            - name: NUMEXPR_NUM_THREADS
+              value: "1"
+          resources:
+            requests:
+              # Text-only replica: no page rasterisation, no OCR models, no table
+              # structure inference. It was sized almost identically to the OCR pod
+              # (16Gi vs 20Gi), which did not reflect the split. It also sees less
+              # traffic than it looks: the pre-ingest PyMuPDF fast-path skips Docling
+              # entirely for born-digital no-table PDFs, so this pod handles mainly
+              # table-bearing docs and thin-text fall-throughs.
+              memory: "3Gi"
+              cpu: "1"
+            limits:
+              memory: "8Gi"
+              cpu: "12"
+          volumeMounts:
+            - name: docling-data
+              mountPath: /mnt/data/docling
+            - name: shared
+              mountPath: /mnt/data/shared
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 5001
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 80
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5001
+            initialDelaySeconds: 120
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5001
+            initialDelaySeconds: 180
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 10
+      volumes:
+        - name: docling-data
+          persistentVolumeClaim:
+            claimName: pvc-docling
+        - name: shared
+          persistentVolumeClaim:
+            claimName: pvc-shared
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: docling-cpu
+  namespace: rag
+spec:
+  type: ClusterIP
+  selector:
+    app: docling-cpu
+  ports:
+    - port: 5001
+      targetPort: 5001

@@ -1,0 +1,51 @@
+/* App-only chrome. Everything visual comes from the web UI's own tokens and
+ * primitives (ui/src/styles) so the app and the web UI cannot look different;
+ * this file only places the one thing the web UI does not have. */
+
+.kp-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--k-border-strong);
+  background: var(--k-surface);
+  color: var(--k-text);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+/* UpdateBanner.tsx: a newer Kuloko or newer document tools are ready. */
+.kp-update {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 55;
+  width: min(380px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--k-border-strong);
+  border-left: 4px solid var(--k-accent, var(--k-border-strong));
+  background: var(--k-surface);
+  color: var(--k-text);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+.kp-update-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.kp-update-detail {
+  font-size: 0.875rem;
+  color: var(--k-text-muted, var(--k-text));
+  margin-bottom: 6px;
+}
+.kp-update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}

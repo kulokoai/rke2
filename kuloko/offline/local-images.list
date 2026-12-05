@@ -1,0 +1,9 @@
+# Images built from this repo on the connected machine. One per line:
+#   <context dir relative to repo root> <image tag>
+# populate-mirror.sh builds these (pip, apt, OpenCV CUDA sources, and ONNX weights)
+# and deploy-offline.sh imports the saved tars instead of building on the appliance.
+backend kuloko-api:latest
+reranker reranker:latest
+pre-ingest pre-ingest:latest
+sparse-embed sparse-embed:latest
+face-recognition face-recognition:yunet-sface-v1

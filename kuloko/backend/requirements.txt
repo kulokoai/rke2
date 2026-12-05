@@ -1,0 +1,18 @@
+# kuloko-api — pinned (appliance: deterministic builds, no floating deps).
+# Bumped 2026-07-06 (WP7 pip-audit): python-multipart/starlette/cryptography
+# CVEs cleared; versions are the pip-resolved set, validated by the full
+# acceptance suite.
+fastapi==0.139.0
+uvicorn[standard]==0.50.0
+sqlalchemy[asyncio]==2.0.51
+alembic==1.18.5
+psycopg[binary]==3.3.4
+redis==8.0.1
+pydantic-settings==2.14.2
+argon2-cffi==25.1.0
+pyotp==2.10.0
+cryptography==49.0.0
+httpx==0.28.1
+python-multipart==0.0.32
+openpyxl==3.1.5
+sqlglot==26.33.0

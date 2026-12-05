@@ -1,0 +1,80 @@
+# NVIDIA device plugin for this node. The card is discovered at runtime.
+# Nothing here names a GPU model, index, bus id, or memory size. The same
+# file is applied on every host.
+#
+# NVIDIA_VISIBLE_DEVICES=all means every GPU on this host. Current
+# nvidia-container-toolkit ignores that variable in an unprivileged
+# container, so the plugin stays Running and registers nvidia.com/gpu as 0.
+# privileged is required for the runtime to inject the driver. It does not
+# select a GPU model.
+#
+# Time-slicing permits scheduling. It does not divide VRAM and does not
+# depend on which card is installed. replicas=3 is one slice each for
+# Ollama, Docling, and OpenCV face recognition.
+# kuloko.io/device-plugin-config is on the pod template so a change to this
+# config rolls the DaemonSet. The plugin reads the file only at start.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nvidia-device-plugin-config
+  namespace: kube-system
+data:
+  config.yaml: |
+    version: v1
+    sharing:
+      timeSlicing:
+        resources:
+        - name: nvidia.com/gpu
+          replicas: 3
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: nvidia-device-plugin-daemonset
+  namespace: kube-system
+spec:
+  selector:
+    matchLabels:
+      name: nvidia-device-plugin-ds
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        name: nvidia-device-plugin-ds
+      annotations:
+        kuloko.io/device-plugin-config: timeslice-3-privileged
+    spec:
+      runtimeClassName: nvidia
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      priorityClassName: system-node-critical
+      containers:
+        - name: nvidia-device-plugin-ctr
+          image: nvcr.io/nvidia/k8s-device-plugin:v0.17.0
+          env:
+            - name: FAIL_ON_INIT_ERROR
+              value: "false"
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: all
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: all
+            - name: CONFIG_FILE
+              value: /etc/nvidia/config.yaml
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: device-plugin
+              mountPath: /var/lib/kubelet/device-plugins
+            - name: timeslice-config
+              mountPath: /etc/nvidia
+              readOnly: true
+      volumes:
+        - name: device-plugin
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+        - name: timeslice-config
+          configMap:
+            name: nvidia-device-plugin-config

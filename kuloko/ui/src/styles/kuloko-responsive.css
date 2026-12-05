@@ -1,0 +1,310 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   Narrow windows and smaller displays.
+
+   Layout decisions key off the width the CONTENT actually has (container
+   queries), not the viewport: the sidebar takes 220px at full width and 56px
+   when collapsed, so a viewport query fires at the wrong moment for both.
+
+   Two patterns:
+   1. Wide admin tables (.k-table-stack) turn into stacked, labelled rows
+      below their breakpoint instead of clipping columns off the right edge.
+      Labels come from the header via useStackedTable (data-label).
+   2. The list/detail panes (Groups, Compartments) stop being fixed-height
+      nested scrollers below full width: the page scrolls, and the
+      Access/Members rail moves ABOVE the permission checklist so it is not
+      buried under 29 permission rows.
+
+   Tokens only. No external references — air-gap.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Stacked tables ─────────────────────────────────────────────────── */
+
+.k-admin-table > .k-card,
+.k-documents-tablewrap,
+:has(> .k-table.k-table-stack) {
+  container: kstack / inline-size;
+}
+
+/* One block per breakpoint (container queries can't take a variable).
+   The rules inside are identical; only the width differs. */
+@container kstack (max-width: 1180px) {
+  .k-table.k-stack-1180 thead { display: none; }
+  .k-table.k-stack-1180,
+  .k-table.k-stack-1180 tbody { display: block; width: 100%; }
+  .k-table.k-stack-1180 tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px 16px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--k-border);
+  }
+  .k-table.k-stack-1180 tbody td { display: block; padding: 0 !important; border: 0; min-width: 0; text-align: left !important; }
+  .k-table.k-stack-1180 tbody td:first-child,
+  .k-table.k-stack-1180 tbody td[colspan],
+  .k-table.k-stack-1180.k-stack-actions-last tbody td:last-child { grid-column: 1 / -1; }
+}
+
+@container kstack (max-width: 980px) {
+  .k-table.k-stack-980 thead { display: none; }
+  .k-table.k-stack-980,
+  .k-table.k-stack-980 tbody { display: block; width: 100%; }
+  .k-table.k-stack-980 tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px 16px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--k-border);
+  }
+  .k-table.k-stack-980 tbody td { display: block; padding: 0 !important; border: 0; min-width: 0; text-align: left !important; }
+  .k-table.k-stack-980 tbody td:first-child,
+  .k-table.k-stack-980 tbody td[colspan],
+  .k-table.k-stack-980.k-stack-actions-last tbody td:last-child { grid-column: 1 / -1; }
+}
+
+@container kstack (max-width: 860px) {
+  .k-table.k-stack-860 thead { display: none; }
+  .k-table.k-stack-860,
+  .k-table.k-stack-860 tbody { display: block; width: 100%; }
+  .k-table.k-stack-860 tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px 16px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--k-border);
+  }
+  .k-table.k-stack-860 tbody td { display: block; padding: 0 !important; border: 0; min-width: 0; text-align: left !important; }
+  .k-table.k-stack-860 tbody td:first-child,
+  .k-table.k-stack-860 tbody td[colspan],
+  .k-table.k-stack-860.k-stack-actions-last tbody td:last-child { grid-column: 1 / -1; }
+}
+
+/* Per breakpoint: the label above each value (not on the title cell), and
+   row actions that wrap instead of running off the card. */
+@container kstack (max-width: 1180px) {
+  .k-table.k-stack-1180 tbody td[data-label]:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11px;
+    font-weight: var(--k-weight-semi);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--k-text-muted);
+  }
+  .k-table.k-stack-1180 .k-admin-rowactions { flex-wrap: wrap; white-space: normal; }
+  .k-table.k-stack-1180 tbody td[style*="nowrap"] { white-space: normal !important; }
+}
+
+@container kstack (max-width: 980px) {
+  .k-table.k-stack-980 tbody td[data-label]:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11px;
+    font-weight: var(--k-weight-semi);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--k-text-muted);
+  }
+  .k-table.k-stack-980 .k-admin-rowactions { flex-wrap: wrap; white-space: normal; }
+}
+
+@container kstack (max-width: 860px) {
+  .k-table.k-stack-860 tbody td[data-label]:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11px;
+    font-weight: var(--k-weight-semi);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--k-text-muted);
+  }
+  .k-table.k-stack-860 .k-admin-rowactions { flex-wrap: wrap; white-space: normal; }
+}
+
+/* ── 2. List/detail panes (Groups, Compartments) ───────────────────────── */
+
+.k-groups > .k-card {
+  container: kpanes / inline-size;
+}
+
+/* Below full width: the page scrolls, not three nested panes. */
+@container kpanes (max-width: 1180px) {
+  .k-groups-frame {
+    height: auto;
+    min-height: 0;
+    align-items: flex-start;
+  }
+  .k-groups-list {
+    width: 260px;
+    align-self: stretch;
+  }
+  .k-groups-list-scroll {
+    overflow: visible;
+  }
+  .k-groups-detail {
+    min-width: 0;
+  }
+  .k-groups-detail-body {
+    flex-direction: column;
+    overflow: visible;
+  }
+  /* Access + members first, side by side, then the permission checklist. */
+  .k-groups-rail {
+    order: -1;
+    width: auto;
+    overflow: visible;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    border-bottom: 1px solid var(--k-border);
+  }
+  .k-groups-rail-block {
+    border-bottom: 0;
+  }
+  .k-groups-rail-block + .k-groups-rail-block {
+    border-left: 1px solid var(--k-border);
+  }
+  .k-groups-perms {
+    overflow: visible;
+    border-right: 0;
+  }
+  .k-groups-detail-head {
+    flex-wrap: wrap;
+  }
+}
+
+/* Narrow: one column. The list sits on top with a bounded scroll of its own
+   (the create form above it stays visible), then the selected item. */
+@container kpanes (max-width: 760px) {
+  .k-groups-frame {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .k-groups-list {
+    width: auto;
+    max-height: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--k-border);
+  }
+  .k-groups-list-scroll {
+    max-height: 260px;
+    overflow-y: auto;
+  }
+  .k-groups-rail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* UI review: a member row's min-content width pushed the block past the
+     card edge on a phone, clipping the clearance chips. */
+  .k-groups-rail-block {
+    min-width: 0;
+  }
+  .k-groups-rail-block + .k-groups-rail-block {
+    border-left: 0;
+    border-top: 1px solid var(--k-border);
+  }
+  .k-groups-detail-head,
+  .k-groups-perms {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+/* ── 3. Page headers and toolbars ──────────────────────────────────────── */
+
+/* Search + primary button stay usable when the header wraps. */
+.k-admin-actions .k-input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 720px) {
+  .k-admin-actions,
+  .k-admin-actions .k-input {
+    width: 100%;
+  }
+  .k-admin-actions .k-input {
+    flex: 1;
+  }
+}
+
+/* Stacked rows: a row's highlight (failed audit events) belongs to the whole
+   card, not to each cell — the cells are now blocks inside a grid row. */
+@container kstack (max-width: 1180px) {
+  .k-table.k-stack-1180 tbody tr.k-row-danger { background: var(--red-bg); box-shadow: inset 3px 0 0 var(--k-danger); }
+  .k-table.k-stack-1180 tbody tr td { background: transparent !important; box-shadow: none !important; }
+}
+@container kstack (max-width: 980px) {
+  .k-table.k-stack-980 tbody tr.k-row-danger { background: var(--red-bg); box-shadow: inset 3px 0 0 var(--k-danger); }
+  .k-table.k-stack-980 tbody tr td { background: transparent !important; box-shadow: none !important; }
+}
+@container kstack (max-width: 860px) {
+  .k-table.k-stack-860 tbody tr.k-row-danger { background: var(--red-bg); box-shadow: inset 3px 0 0 var(--k-danger); }
+  .k-table.k-stack-860 tbody tr td { background: transparent !important; box-shadow: none !important; }
+}
+@container kstack (max-width: 1180px) { .k-table.k-stack-1180 tbody tr.is-expandable:hover { background: var(--k-surface-hover); } }
+@container kstack (max-width: 980px) { .k-table.k-stack-980 tbody tr.is-expandable:hover { background: var(--k-surface-hover); } }
+@container kstack (max-width: 860px) { .k-table.k-stack-860 tbody tr.is-expandable:hover { background: var(--k-surface-hover); } }
+
+/* ── 4. Workflow Builder canvas ────────────────────────────────────────── */
+
+/* The builder is palette | canvas | step settings in one fixed row. In a
+   narrow window the canvas shrank to a sliver and steps placed further right
+   were clipped. Below 1000px the settings pane drops under the canvas, and
+   the canvas scrolls instead of clipping; below 640px the palette goes on top
+   as a short scrolling strip. */
+:has(> .k-wf-layout) {
+  container: kwf / inline-size;
+}
+
+@container kwf (max-width: 1000px) {
+  .k-wf-layout {
+    flex-wrap: wrap;
+  }
+  .k-wf-canvas {
+    flex: 1 1 320px;
+    overflow: auto;
+  }
+  .k-wf-config {
+    width: 100%;
+    flex-basis: 100%;
+    border-left: 0;
+    border-top: 1px solid var(--light);
+    max-height: none;
+  }
+}
+
+@container kwf (max-width: 640px) {
+  .k-wf-palette {
+    width: 100%;
+    flex-basis: 100%;
+    max-height: 200px;
+    border-right: 0;
+    border-bottom: 1px solid var(--light);
+  }
+}
+
+/* ── 3. Phone-width filter rows (UI review, 2026-11-05) ────────────────── */
+/* Filter selects kept their desktop widths and wrapped into a ragged stack
+   of different lengths. On a phone each filter takes the full row. */
+@media (max-width: 640px) {
+  .k-admin-toolbar > .k-input,
+  .k-admin-toolbar > .k-select,
+  .k-admin-toolbar > select,
+  .k-documents-toolbar .k-input,
+  .k-documents-toolbar .k-input[type="search"],
+  .k-documents-toolbar .k-select,
+  .k-documents-toolbar select {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+
+/* Legacy-frame screens (Profile, Faces, Prompts, Agents, Workflows) add the
+   .container's own 24px inside the shell's padding: on a phone that left a
+   ~60px gutter each side. */
+@media (max-width: 640px) {
+  .chatMain .container {
+    padding: 12px 0;
+  }
+}

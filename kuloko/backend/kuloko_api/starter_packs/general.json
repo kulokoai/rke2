@@ -1,0 +1,24 @@
+{
+  "id": "general",
+  "name": "General business",
+  "description": "A private document assistant with logins: one level, no labels, no restricted cases.",
+  "restricted_cases": false,
+  "levels": [
+    {"code": "UNCLASSIFIED", "display_label": "Internal", "hidden": false},
+    {"code": "PROTECTED_A", "display_label": "Protected A", "hidden": true},
+    {"code": "PROTECTED_B", "display_label": "Protected B", "hidden": true},
+    {"code": "PROTECTED_C", "display_label": "Protected C", "hidden": true}
+  ],
+  "labels": [],
+  "roles": [
+    {
+      "name": "Staff",
+      "description": "Everyone: upload documents and ask questions.",
+      "levels": ["UNCLASSIFIED"],
+      "labels": [],
+      "permissions": ["query.run", "query.history.view", "query.feedback", "source.view", "source.upload", "prompt.use", "prompt.create.personal", "agent.run"]
+    }
+  ],
+  "case_types": [],
+  "custodian_role": null
+}

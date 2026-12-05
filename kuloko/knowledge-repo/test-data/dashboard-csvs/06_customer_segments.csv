@@ -1,0 +1,6 @@
+segment,customer_count,total_revenue_usd,avg_lifetime_value_usd,churn_rate_pct
+Enterprise,42,3840000,91428,3.2
+Mid-Market,186,2790000,15000,7.8
+SMB,1240,1860000,1500,18.4
+Startup,872,654000,750,24.6
+Trial-Only,3120,0,0,82.1

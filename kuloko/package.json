@@ -1,0 +1,5 @@
+{
+  "devDependencies": {
+    "pptxgenjs": "file:../../../../usr/local/lib/node_modules/pptxgenjs"
+  }
+}

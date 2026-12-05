@@ -1,0 +1,103 @@
+/* UI gap audit (docs/Kuloko_UI_Gap_Audit_2026-10-04.md) — workflows area. */
+
+/* ── Workflow Builder ────────────────────────────────────────────────── */
+
+/* WFL-06: palette captions and one-line descriptions. The palette is a
+   touch wider so a description fits on two short lines. */
+.k-wf-palette { width: 196px; }
+.k-gap-wfl-group-caption {
+  font-size: 10.5px; line-height: 1.35; color: var(--slate); margin: 0 0 6px;
+}
+.k-wf-palette-node { align-items: flex-start; }
+.k-gap-wfl-palette-text { display: flex; flex-direction: column; min-width: 0; }
+.k-gap-wfl-palette-desc {
+  font-size: 10.5px; line-height: 1.3; color: var(--slate); margin-top: 1px;
+}
+
+/* WFL-07: visible header labels above the name and classification. */
+.k-gap-wfl-field { display: inline-flex; flex-direction: column; gap: 2px; }
+.k-gap-wfl-field-label {
+  font-size: 10px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--slate);
+}
+.k-gap-wfl-hint { display: block; font-size: 11px; color: var(--slate); line-height: 1.35; }
+
+/* WFL-18: the purpose field on the canvas, the purpose line in the library. */
+.k-gap-wfl-desc-row {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 10px;
+}
+.k-gap-wfl-desc-row .k-input-label { margin: 0; white-space: nowrap; }
+.k-gap-wfl-desc-row .k-input { flex: 1; }
+.k-gap-wfl-desc { font-size: 12px; color: var(--slate); margin-top: 2px; }
+
+/* WFL-16: Duplicate sits beside Delete. */
+.k-gap-wfl-row-actions { white-space: nowrap; }
+.k-gap-wfl-row-actions .k-btn + .k-btn { margin-left: 6px; }
+
+/* WFL-17: non-blocking checklist — amber advice, not a red error. */
+.k-gap-wfl-warnings {
+  margin: 0 0 10px; padding: 8px 12px 8px 28px; font-size: 12px;
+  color: var(--amber); background: var(--amber-bg, #fffbeb);
+  border: 1px solid #fcd34d; border-radius: 6px;
+}
+
+/* WFL-11: Recently deleted (library) and Saved versions (canvas). */
+.k-gap-wfl-deleted { margin-top: 14px; }
+.k-gap-wfl-versions {
+  margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--light);
+  border-radius: 8px; background: var(--off-white);
+}
+.k-gap-wfl-versions .k-table { margin-top: 6px; }
+
+/* ── Generated dashboards ────────────────────────────────────────────── */
+
+/* WFL-02: the classification marking. On screen, a full-width banner using
+   the shared clearance chip colours; "not recorded" is deliberately plain. */
+.k-gap-wfl-marking {
+  display: block; width: 100%; text-align: center; margin: 0 0 12px;
+  padding: 4px 8px; border-radius: 6px; font-weight: 700;
+  letter-spacing: 0.08em; font-size: 12px;
+}
+.k-gap-wfl-marking-unknown {
+  border: 1px dashed var(--mid); color: var(--slate); background: var(--white);
+  letter-spacing: normal; font-weight: 600;
+}
+.k-gap-wfl-marking-footer { display: none; }
+
+/* WFL-12: links out of the not-found / couldn't-display states. */
+.k-gap-wfl-dash-links { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* WFL-03: provenance block under the widgets. */
+.k-gap-wfl-provenance {
+  margin-top: 20px; padding: 12px 14px; border: 1px solid var(--light);
+  border-radius: 8px; font-size: 13px; break-inside: avoid;
+}
+.k-gap-wfl-ai-note { margin: 0 0 8px; }
+.k-gap-wfl-prov-meta {
+  display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px;
+  margin: 0 0 8px; color: var(--slate);
+}
+.k-gap-wfl-prov-meta dt { font-weight: 600; }
+.k-gap-wfl-prov-meta dd { margin: 0; }
+.k-gap-wfl-prov-heading { font-size: 13px; font-weight: 600; margin: 8px 0 4px; }
+.k-gap-wfl-prov-sources { margin: 0; padding-left: 18px; }
+.k-gap-wfl-prov-sources li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0; }
+
+@media print {
+  /* WFL-02: no app chrome on a printed dashboard — only the page itself. */
+  body:has(.generatedDashboardPage) .k-side-top,
+  body:has(.generatedDashboardPage) .k-side-nav {
+    display: none !important;
+  }
+  /* The marking at the top and bottom of EVERY printed page: fixed
+     elements repeat per page in print. */
+  .k-gap-wfl-marking {
+    position: fixed; left: 0; right: 0; margin: 0; border-radius: 0;
+    background: #fff !important; color: #000 !important;
+    border: 1px solid #000; font-size: 10pt;
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
+  .k-gap-wfl-marking:not(.k-gap-wfl-marking-footer) { top: 0; }
+  .k-gap-wfl-marking-footer { display: block; bottom: 0; }
+  .generatedDashboardPage { padding: 28px 0 !important; }
+}

@@ -1,0 +1,460 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   WP-S1 — the app shell (wireframe addendum rev 2, "F + G"): a light top bar
+   (status, notifications, account) and a light sidebar (new search, history,
+   tools, Admin). In the admin area the sidebar becomes the admin menu.
+   SidebarChrome mounts it; AppSidebarShell mounts SidebarChrome.
+
+   The window scrolls, not an inner container: the top bar and sidebar are
+   sticky. Screens written against the viewport (chatMain, heroStage) keep
+   working without a second scroll context.
+
+   Tokens only (kuloko-tokens.css), so both themes work. No external
+   references — air-gap.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --k-side-w: 272px;
+  --k-side-top-h: 56px;
+  --k-side-bg: var(--k-surface-sunken);
+  --k-side-ink: var(--k-text);
+  --k-side-ink-muted: var(--k-text-muted);
+  --k-side-rule: var(--k-border);
+  --k-side-hover: var(--k-surface-hover);
+  --k-side-active: var(--k-info-bg);
+}
+
+.k-side-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--k-surface);
+  color: var(--k-text);
+}
+
+/* ── Top bar ─────────────────────────────────────────────────────────── */
+.k-side-top {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: var(--k-side-top-h);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-3);
+  padding: 0 var(--k-space-4);
+  background: var(--k-surface);
+  border-bottom: 1px solid var(--k-side-rule);
+}
+
+.k-side-toggle {
+  appearance: none;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--k-radius-md);
+  background: transparent;
+  color: var(--k-side-ink);
+  cursor: pointer;
+}
+
+.k-side-toggle:hover {
+  background: var(--k-side-hover);
+}
+
+.k-side-brand {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.16em;
+  color: var(--k-text);
+  text-decoration: none;
+}
+
+.k-side-top-spacer {
+  flex: 1;
+}
+
+.k-side-top-end {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-2);
+}
+
+/* The account + notification buttons borrow the OS glass button; on the
+   light bar they become plain icon buttons. */
+.k-side-top .k-os-account-btn {
+  width: auto;
+  min-width: 40px;
+  height: 40px;
+  gap: var(--k-space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--k-side-ink);
+  border-radius: var(--k-radius-lg);
+}
+
+.k-side-top .k-os-notify-btn {
+  width: 40px;
+}
+
+.k-side-top .k-os-account-btn:hover {
+  background: var(--k-side-hover);
+}
+
+.k-side-top .k-os-account-initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--k-accent);
+  color: var(--k-accent-text);
+  font-size: var(--k-text-sm);
+  font-weight: var(--k-weight-semi);
+}
+
+.k-side-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-right: var(--k-space-2);
+  text-align: left;
+}
+
+.k-side-identity-name {
+  font-size: 13px;
+  font-weight: var(--k-weight-semi);
+  line-height: 1.2;
+  color: var(--k-text);
+}
+
+.k-side-identity-role {
+  font-size: var(--k-text-xs);
+  line-height: 1.2;
+  color: var(--k-text-muted);
+}
+
+/* Appliance status light: admin-bank callers only (the health route is). */
+.k-side-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--k-radius-pill);
+  border: 1px solid var(--k-side-rule);
+  background: var(--k-surface);
+  color: var(--k-text);
+  font-size: 12px;
+  font-weight: var(--k-weight-semi);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.k-side-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--k-text-muted);
+}
+
+.k-side-status[data-state="ok"] {
+  background: var(--k-ok-bg);
+  border-color: transparent;
+  color: var(--k-ok);
+}
+.k-side-status[data-state="ok"] .k-side-status-dot { background: var(--k-ok); }
+.k-side-status[data-state="attention"] {
+  background: var(--k-warn-bg);
+  border-color: transparent;
+  color: var(--k-warn);
+}
+.k-side-status[data-state="attention"] .k-side-status-dot { background: var(--k-warn); }
+
+/* ── Body: sidebar + stage ───────────────────────────────────────────── */
+.k-side-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.k-side-nav {
+  position: sticky;
+  top: var(--k-side-top-h);
+  align-self: flex-start;
+  width: var(--k-side-w);
+  height: calc(100vh - var(--k-side-top-h));
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  padding: var(--k-space-3);
+  background: var(--k-side-bg);
+  border-right: 1px solid var(--k-side-rule);
+  z-index: 30;
+  box-sizing: border-box;
+}
+
+.k-side-new {
+  appearance: none;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--k-space-2);
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--k-radius-lg);
+  background: var(--k-accent);
+  color: var(--k-accent-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--k-weight-semi);
+  cursor: pointer;
+}
+
+.k-side-new:hover {
+  background: var(--k-accent-hover);
+}
+
+.k-side-heading {
+  padding: 12px 8px 4px;
+  font-size: 11px;
+  font-weight: var(--k-weight-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--k-side-ink-muted);
+}
+
+.k-side-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 8px;
+  border-radius: var(--k-radius-md);
+  color: var(--k-side-ink);
+  font-size: 13px;
+  text-decoration: none;
+  transition: background var(--k-os-duration-fast, 160ms) ease;
+}
+
+.k-side-item:hover {
+  background: var(--k-side-hover);
+}
+
+.k-side-item.is-active {
+  background: var(--k-side-active);
+  font-weight: var(--k-weight-semi);
+}
+
+.k-side-item:focus-visible,
+.k-side-new:focus-visible,
+.k-side-toggle:focus-visible,
+.k-side-status:focus-visible {
+  outline: 2px solid var(--k-focus-color);
+  outline-offset: 1px;
+}
+
+.k-side-icon {
+  flex-shrink: 0;
+  color: var(--k-side-ink-muted);
+}
+
+.k-side-item-sub {
+  display: block;
+  font-size: 11px;
+  font-weight: var(--k-weight-normal);
+  color: var(--k-side-ink-muted);
+}
+
+.k-side-chevron {
+  margin-left: auto;
+  color: var(--k-side-ink-muted);
+}
+
+.k-side-back {
+  font-weight: var(--k-weight-semi);
+  color: var(--k-accent);
+}
+
+.k-side-tools {
+  flex-shrink: 0;
+  margin-top: auto;
+  padding-top: var(--k-space-2);
+  border-top: 1px solid var(--k-side-rule);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* ── History (SidebarHistory) ────────────────────────────────────────── */
+/* The history takes the space between New search and the tools, and
+   scrolls inside it. It used to shrink below its contents without scrolling,
+   so a long history was drawn over the Tools menu. On a window too short for
+   even its minimum, the whole sidebar scrolls instead. */
+.k-side-history {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 140px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.k-side-history-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 10px;
+  margin-bottom: 4px;
+  border: 1px solid var(--k-side-rule);
+  border-radius: var(--k-radius-md);
+  background: var(--k-surface);
+  color: var(--k-side-ink-muted);
+}
+
+.k-side-history-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--k-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.k-side-history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 8px;
+  border-radius: var(--k-radius-md);
+  color: var(--k-side-ink);
+  text-decoration: none;
+}
+
+.k-side-history-item:hover {
+  background: var(--k-side-hover);
+}
+
+.k-side-history-item.is-active {
+  background: var(--k-side-active);
+}
+
+.k-side-history-title {
+  font-size: 13px;
+  font-weight: var(--k-weight-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.k-side-history-item.is-active .k-side-history-title {
+  font-weight: var(--k-weight-semi);
+}
+
+.k-side-history-meta,
+.k-side-history-note {
+  font-size: 11px;
+  color: var(--k-side-ink-muted);
+}
+
+.k-side-history-note {
+  padding: 4px 8px;
+}
+
+.k-side-history-all {
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: var(--k-weight-semi);
+  color: var(--k-accent);
+  text-decoration: none;
+}
+
+/* ── Stage ───────────────────────────────────────────────────────────── */
+.k-side-stage {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+
+.k-side-stage .chatMain {
+  min-height: calc(100vh - var(--k-side-top-h));
+}
+
+/* Admin screens are dense records: tighter gutters than the workspace. */
+.k-side-stage--records .chatMain {
+  padding: var(--k-space-4) var(--k-space-5);
+}
+
+/* The landing's blurred sky (kept for the apps view of an account that
+   can't search), scoped to the stage. */
+.k-side-stage--sky {
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.k-side-stage--sky::before {
+  content: "";
+  position: absolute;
+  inset: -48px;
+  z-index: -1;
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(247, 248, 251, 0.46)),
+    url("/os/landing-sky.jpg");
+  background-size: cover;
+  background-position: center;
+  filter: blur(24px);
+  pointer-events: none;
+}
+
+.k-side-stage .k-os-landing {
+  min-height: calc(100vh - var(--k-side-top-h));
+}
+
+/* Narrow windows: the identity text goes; the sidebar can be hidden. */
+@media (max-width: 860px) {
+  :root {
+    --k-side-w: 240px;
+  }
+  .k-side-identity,
+  .k-side-status-text {
+    display: none;
+  }
+}
+
+/* UI review (2026-11-05): phone width. The sidebar is a drawer laid OVER
+   the page instead of a column beside it, so the page keeps the full
+   width. It starts hidden on a narrow window (SidebarChrome). */
+@media (max-width: 640px) {
+  .k-side-nav {
+    position: fixed;
+    top: var(--k-side-top-h);
+    left: 0;
+    bottom: 0;
+    width: min(300px, 86vw);
+    height: auto;
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
+    z-index: 60;
+  }
+}

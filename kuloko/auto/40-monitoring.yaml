@@ -1,0 +1,730 @@
+###############################################
+# Observability stack — monitoring namespace
+#
+# Components:
+#   Prometheus      :9090  scrapes node-exporter + dcgm-exporter + blackbox
+#   node-exporter   :9100  host CPU / RAM / disk / network
+#   dcgm-exporter   :9400  NVIDIA GPU util / memory / temp / power (per-pod with time-slicing)
+#   blackbox        :9115  HTTP probes for Ollama + Docling /health (fallback when dcgm omits a pod)
+#   Grafana         :3000  dashboards — exposed at https://query.rag.local/grafana
+#
+# Persistent storage (hostPath under /mnt/data/):
+#   /mnt/data/prometheus   10Gi
+#   /mnt/data/grafana       1Gi
+#
+# Grafana credentials: admin / admin  (change after first login)
+###############################################
+
+# ── Namespace ─────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+
+---
+# ── Prometheus PV ─────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-prometheus
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-storage
+  hostPath:
+    path: /mnt/data/prometheus
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-prometheus
+  namespace: monitoring
+spec:
+  storageClassName: local-storage
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+  volumeName: pv-prometheus
+
+---
+# ── Prometheus ConfigMap (scrape config) ──────────────────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: monitoring
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+
+    scrape_configs:
+      - job_name: node
+        static_configs:
+          - targets: ['node-exporter.monitoring.svc.cluster.local:9100']
+
+      - job_name: dcgm
+        static_configs:
+          - targets: ['dcgm-exporter.monitoring.svc.cluster.local:9400']
+
+      # HTTP reachability for RAG GPU workloads (independent of dcgm pod labels).
+      - job_name: blackbox-rag
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+              - http://docling.rag.svc.cluster.local:5001/health
+            labels:
+              workload: docling
+          - targets:
+              - http://ollama.rag.svc.cluster.local:11434/
+            labels:
+              workload: ollama
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-exporter.monitoring.svc.cluster.local:9115
+
+---
+# ── Prometheus Deployment ─────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels:
+    app: prometheus
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prometheus
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: prometheus
+    spec:
+      securityContext:
+        fsGroup: 65534
+        runAsUser: 65534
+        runAsNonRoot: true
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v2.51.2
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=30d
+            - --web.enable-lifecycle
+          ports:
+            - containerPort: 9090
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+            - name: data
+              mountPath: /prometheus
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9090
+            initialDelaySeconds: 10
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap:
+            name: prometheus-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: pvc-prometheus
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: monitoring
+spec:
+  type: ClusterIP
+  selector:
+    app: prometheus
+  ports:
+    - port: 9090
+      targetPort: 9090
+
+---
+# ── node-exporter DaemonSet ───────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-exporter
+  namespace: monitoring
+  labels:
+    app: node-exporter
+spec:
+  selector:
+    matchLabels:
+      app: node-exporter
+  template:
+    metadata:
+      labels:
+        app: node-exporter
+    spec:
+      hostPID: true
+      hostNetwork: true
+      containers:
+        - name: node-exporter
+          image: prom/node-exporter:v1.7.0
+          args:
+            - --path.procfs=/host/proc
+            - --path.sysfs=/host/sys
+            - --path.rootfs=/host/root
+            - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)
+          ports:
+            - containerPort: 9100
+              hostPort: 9100
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: proc
+              mountPath: /host/proc
+              readOnly: true
+            - name: sys
+              mountPath: /host/sys
+              readOnly: true
+            - name: root
+              mountPath: /host/root
+              readOnly: true
+              mountPropagation: HostToContainer
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "50m"
+            limits:
+              memory: "64Mi"
+              cpu: "100m"
+      tolerations:
+        - operator: "Exists"
+      volumes:
+        - name: proc
+          hostPath:
+            path: /proc
+        - name: sys
+          hostPath:
+            path: /sys
+        - name: root
+          hostPath:
+            path: /
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: node-exporter
+  namespace: monitoring
+spec:
+  type: ClusterIP
+  selector:
+    app: node-exporter
+  ports:
+    - port: 9100
+      targetPort: 9100
+
+---
+# ── Blackbox exporter (RAG workload HTTP probes) ─────────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: blackbox-config
+  namespace: monitoring
+data:
+  blackbox.yml: |
+    modules:
+      http_2xx:
+        prober: http
+        timeout: 15s
+        http:
+          valid_status_codes: [200, 204]
+          method: GET
+          preferred_ip_protocol: ip4
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: blackbox-exporter
+  namespace: monitoring
+  labels:
+    app: blackbox-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: blackbox-exporter
+  template:
+    metadata:
+      labels:
+        app: blackbox-exporter
+    spec:
+      containers:
+        - name: blackbox-exporter
+          image: quay.io/prometheus/blackbox-exporter:v0.25.0
+          args:
+            - --config.file=/etc/blackbox/blackbox.yml
+          ports:
+            - containerPort: 9115
+          volumeMounts:
+            - name: config
+              mountPath: /etc/blackbox
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "25m"
+            limits:
+              memory: "64Mi"
+              cpu: "100m"
+      volumes:
+        - name: config
+          configMap:
+            name: blackbox-config
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: blackbox-exporter
+  namespace: monitoring
+spec:
+  type: ClusterIP
+  selector:
+    app: blackbox-exporter
+  ports:
+    - port: 9115
+      targetPort: 9115
+
+---
+# ── DCGM exporter DaemonSet (NVIDIA GPU metrics) ─────────────────────────────
+# With GPU time-slicing (Ollama + Docling), enable KUBERNETES_VIRTUAL_GPUS so both
+# pods get consistent DCGM_FI_DEV_* series — without it only one pod is labeled per scrape.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: dcgm-exporter
+  namespace: monitoring
+  labels:
+    app: dcgm-exporter
+spec:
+  selector:
+    matchLabels:
+      app: dcgm-exporter
+  template:
+    metadata:
+      labels:
+        app: dcgm-exporter
+    spec:
+      hostPID: true
+      runtimeClassName: nvidia
+      containers:
+        - name: dcgm-exporter
+          image: nvcr.io/nvidia/k8s/dcgm-exporter:3.3.5-3.4.0-ubuntu22.04
+          env:
+            - name: DCGM_EXPORTER_LISTEN
+              value: ":9400"
+            - name: DCGM_EXPORTER_KUBERNETES
+              value: "true"
+            - name: KUBERNETES_VIRTUAL_GPUS
+              value: "true"
+          ports:
+            - containerPort: 9400
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          volumeMounts:
+            - name: pod-gpu-resources
+              mountPath: /var/lib/kubelet/pod-resources
+              readOnly: true
+      volumes:
+        - name: pod-gpu-resources
+          hostPath:
+            path: /var/lib/kubelet/pod-resources
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dcgm-exporter
+  namespace: monitoring
+spec:
+  type: ClusterIP
+  selector:
+    app: dcgm-exporter
+  ports:
+    - port: 9400
+      targetPort: 9400
+
+---
+# ── Grafana PV ────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-grafana
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-storage
+  hostPath:
+    path: /mnt/data/grafana
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-grafana
+  namespace: rag
+spec:
+  storageClassName: local-storage
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  volumeName: pv-grafana
+
+---
+# ── Grafana provisioning ConfigMap ────────────────────────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-provisioning
+  namespace: rag
+data:
+  datasource.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        # Stable uid so dashboards can pin to this datasource instead of relying on
+        # "isDefault" being elected at the moment a panel renders (which can race
+        # with provisioning on first boot and leave panels showing "No data").
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus.monitoring.svc.cluster.local:9090
+        isDefault: true
+        editable: true
+
+  dashboard-provider.yaml: |
+    apiVersion: 1
+    providers:
+      - name: default
+        folder: ''
+        type: file
+        options:
+          path: /var/lib/grafana/dashboards
+
+  system-dashboard.json: |
+    {
+      "title": "System Health",
+      "uid": "system-health",
+      "schemaVersion": 36,
+      "refresh": "30s",
+      "panels": [
+        {
+          "id": 1, "type": "stat", "title": "CPU Usage %",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
+          "targets": [{"expr": "100 - (avg(irate(node_cpu_seconds_total{mode=\"idle\"}[2m])) * 100)", "legendFormat": "CPU %"}],
+          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "orientation": "auto", "textMode": "auto", "colorMode": "background"},
+          "fieldConfig": {"defaults": {"unit": "percent", "thresholds": {"steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 70}, {"color": "red", "value": 90}]}}}
+        },
+        {
+          "id": 2, "type": "stat", "title": "RAM Usage %",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 4, "w": 6, "x": 6, "y": 0},
+          "targets": [{"expr": "(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100", "legendFormat": "RAM %"}],
+          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
+          "fieldConfig": {"defaults": {"unit": "percent", "thresholds": {"steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 75}, {"color": "red", "value": 90}]}}}
+        },
+        {
+          "id": 3, "type": "stat", "title": "GPU Utilization % (whole GPU)",
+          "description": "Physical GPU aggregate. Pod labels are stripped so Ollama and Docling share one headline number.",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 4, "w": 6, "x": 12, "y": 0},
+          "targets": [{"expr": "max without (pod, namespace, container) (DCGM_FI_DEV_GPU_UTIL)", "legendFormat": "GPU %"}],
+          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
+          "fieldConfig": {"defaults": {"unit": "percent", "thresholds": {"steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 70}, {"color": "red", "value": 95}]}}}
+        },
+        {
+          "id": 4, "type": "stat", "title": "GPU Memory % (whole GPU)",
+          "description": "Physical GPU framebuffer aggregate. Per-pod VRAM is in the GPU memory timeseries below.",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 4, "w": 6, "x": 18, "y": 0},
+          "targets": [{"expr": "max without (pod, namespace, container) (DCGM_FI_DEV_FB_USED / (DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE) * 100)", "legendFormat": "GPU Mem %"}],
+          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
+          "fieldConfig": {"defaults": {"unit": "percent", "thresholds": {"steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 70}, {"color": "red", "value": 90}]}}}
+        },
+        {
+          "id": 5, "type": "timeseries", "title": "CPU & RAM Usage Over Time",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4},
+          "targets": [
+            {"expr": "100 - (avg(irate(node_cpu_seconds_total{mode=\"idle\"}[2m])) * 100)", "legendFormat": "CPU %"},
+            {"expr": "(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100", "legendFormat": "RAM %"}
+          ],
+          "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}}
+        },
+        {
+          "id": 6, "type": "timeseries", "title": "GPU Utilization (whole GPU + by pod)",
+          "description": "Whole GPU = physical device (pod labels stripped). Per-pod lines use max by (pod) to collapse duplicate vgpu/GPU-index series. With GPU time-slicing, dcgm-exporter usually attributes non-zero util to the pod running CUDA; the other pod may stay at 0% while the GPU is busy. Normal during PDF ingest while Docling converts; Ollama should rise during embedding and during code/text ingest (no Docling). If whole GPU is high but both pods are 0%, check dcgm-exporter KUBERNETES_VIRTUAL_GPUS — see auto/GPU-TROUBLESHOOTING.md.",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4},
+          "targets": [
+            {"expr": "max without (pod, namespace, container) (DCGM_FI_DEV_GPU_UTIL)", "legendFormat": "whole GPU util %"},
+            {"expr": "max by (pod) (DCGM_FI_DEV_GPU_UTIL{namespace=\"rag\", pod=~\"ollama-.*|docling-.*\"})", "legendFormat": "{{pod}} util %"}
+          ],
+          "fieldConfig": {
+            "defaults": {"unit": "percent", "min": 0, "max": 100},
+            "overrides": [{"matcher": {"id": "byName", "options": "whole GPU util %"}, "properties": [{"id": "custom.lineWidth", "value": 3}, {"id": "custom.fillOpacity", "value": 8}]}]
+          }
+        },
+        {
+          "id": 7, "type": "stat", "title": "Disk Usage %",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 4, "w": 6, "x": 0, "y": 12},
+          "targets": [{"expr": "(1 - node_filesystem_avail_bytes{mountpoint=\"/\",fstype!=\"tmpfs\"} / node_filesystem_size_bytes{mountpoint=\"/\",fstype!=\"tmpfs\"}) * 100", "legendFormat": "Disk %"}],
+          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
+          "fieldConfig": {"defaults": {"unit": "percent", "thresholds": {"steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 70}, {"color": "red", "value": 90}]}}}
+        },
+        {
+          "id": 8, "type": "stat", "title": "GPU Temperature °C",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 4, "w": 6, "x": 6, "y": 12},
+          "targets": [{"expr": "max without (pod, namespace, container) (DCGM_FI_DEV_GPU_TEMP)", "legendFormat": "Temp °C"}],
+          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
+          "fieldConfig": {"defaults": {"unit": "celsius", "thresholds": {"steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 70}, {"color": "red", "value": 85}]}}}
+        },
+        {
+          "id": 9, "type": "timeseries", "title": "VRAM MiB (whole GPU + by pod)",
+          "description": "Framebuffer used (DCGM_FI_DEV_FB_USED). Prefer MiB over FB_USED ratio for per-pod attribution with virtual GPUs. Docling spikes during PDF conversion; Ollama spikes during /api/embeddings. Top stat row shows whole-GPU memory %.",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 12},
+          "targets": [
+            {"expr": "max without (pod, namespace, container) (DCGM_FI_DEV_FB_USED) / 1048576", "legendFormat": "whole GPU MiB"},
+            {"expr": "max by (pod) (DCGM_FI_DEV_FB_USED{namespace=\"rag\", pod=~\"ollama-.*|docling-.*\"}) / 1048576", "legendFormat": "{{pod}} MiB"}
+          ],
+          "fieldConfig": {
+            "defaults": {"unit": "decmbytes", "min": 0},
+            "overrides": [{"matcher": {"id": "byName", "options": "whole GPU MiB"}, "properties": [{"id": "custom.lineWidth", "value": 3}]}]
+          }
+        },
+        {
+          "id": 10, "type": "table", "title": "GPU attribution (instant)",
+          "description": "max by (pod) collapses duplicate dcgm series. Util 0% on a pod that appears in the table usually means idle, not missing — compare whole-GPU stat tiles. During active Docling PDF work, Ollama at 0% is expected until embedding starts.",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 6, "w": 12, "x": 0, "y": 16},
+          "targets": [
+            {"refId": "A", "expr": "max by (pod) (DCGM_FI_DEV_GPU_UTIL{namespace=\"rag\", pod=~\"ollama-.*|docling-.*\"})", "format": "table", "instant": true},
+            {"refId": "B", "expr": "max by (pod) (DCGM_FI_DEV_FB_USED{namespace=\"rag\", pod=~\"ollama-.*|docling-.*\"}) / 1048576", "format": "table", "instant": true}
+          ],
+          "transformations": [
+            {"id": "seriesToColumns", "options": {"byField": "pod"}},
+            {"id": "organize", "options": {"excludeByName": {"Time": true, "Time 1": true, "Time 2": true}, "renameByName": {"pod": "Pod", "Value #A": "GPU util %", "Value #B": "VRAM MiB"}}}
+          ],
+          "fieldConfig": {"defaults": {}, "overrides": [{"matcher": {"id": "byName", "options": "GPU util %"}, "properties": [{"id": "unit", "value": "percent"}]}, {"matcher": {"id": "byName", "options": "VRAM MiB"}, "properties": [{"id": "unit", "value": "decmbytes"}]}]}
+        },
+        {
+          "id": 11, "type": "stat", "title": "Docling /health (probe)",
+          "description": "Prometheus blackbox probe to docling:5001/health. Up = pod listening; does not prove CUDA.",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 4, "w": 6, "x": 0, "y": 22},
+          "targets": [{"expr": "probe_success{job=\"blackbox-rag\", workload=\"docling\"}", "legendFormat": "docling"}],
+          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
+          "fieldConfig": {"defaults": {"mappings": [{"type": "value", "options": {"0": {"text": "DOWN", "color": "red"}, "1": {"text": "UP", "color": "green"}}}], "thresholds": {"steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}}}
+        },
+        {
+          "id": 12, "type": "stat", "title": "Ollama HTTP (probe)",
+          "description": "Blackbox probe to ollama:11434. Up = API reachable.",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 4, "w": 6, "x": 6, "y": 22},
+          "targets": [{"expr": "probe_success{job=\"blackbox-rag\", workload=\"ollama\"}", "legendFormat": "ollama"}],
+          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
+          "fieldConfig": {"defaults": {"mappings": [{"type": "value", "options": {"0": {"text": "DOWN", "color": "red"}, "1": {"text": "UP", "color": "green"}}}], "thresholds": {"steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}}}
+        },
+        {
+          "id": 13, "type": "timeseries", "title": "RAG Workload Health (HTTP probes)",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 6, "w": 12, "x": 12, "y": 22},
+          "targets": [
+            {"expr": "probe_success{job=\"blackbox-rag\"}", "legendFormat": "{{workload}} up"},
+            {"expr": "probe_duration_seconds{job=\"blackbox-rag\"}", "legendFormat": "{{workload}} probe s"}
+          ],
+          "fieldConfig": {"defaults": {"min": 0}}
+        },
+        {
+          "id": 14, "type": "table", "title": "dcgm series by pod + vgpu (instant)",
+          "description": "Series count per pod and vgpu label. Count >1 means duplicate timeseries before max by (pod) — dashboard queries collapse these. Both ollama-* and docling-* rows expected with KUBERNETES_VIRTUAL_GPUS.",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 6, "w": 12, "x": 0, "y": 32},
+          "targets": [
+            {"expr": "count by (pod, vgpu) (DCGM_FI_DEV_GPU_UTIL{namespace=\"rag\", pod=~\"ollama-.*|docling-.*\"})", "format": "table", "instant": true, "legendFormat": ""}
+          ],
+          "transformations": [
+            {"id": "organize", "options": {"excludeByName": {"Time": true}, "renameByName": {"pod": "Pod", "vgpu": "vGPU slice", "Value": "Series count"}}}
+          ]
+        },
+        {
+          "id": 15, "type": "stat", "title": "Ollama GPU util max (5m)",
+          "description": "Peak per-pod GPU util in the last 5 minutes. Should be >0 during code/text embedding or chat. Stays 0 during Docling-only PDF conversion is normal.",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 4, "w": 6, "x": 12, "y": 26},
+          "targets": [{"expr": "max_over_time(max by (pod) (DCGM_FI_DEV_GPU_UTIL{namespace=\"rag\", pod=~\"ollama-.*\"})[5m:])", "legendFormat": "ollama 5m max"}],
+          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
+          "fieldConfig": {"defaults": {"unit": "percent", "thresholds": {"steps": [{"color": "blue", "value": null}, {"color": "green", "value": 1}, {"color": "yellow", "value": 50}]}}}
+        },
+        {
+          "id": 16, "type": "stat", "title": "Docling GPU util max (5m)",
+          "description": "Peak per-pod GPU util in the last 5 minutes. Expect >0 during PDF/Docling conversion.",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 4, "w": 6, "x": 18, "y": 26},
+          "targets": [{"expr": "max_over_time(max by (pod) (DCGM_FI_DEV_GPU_UTIL{namespace=\"rag\", pod=~\"docling-.*\"})[5m:])", "legendFormat": "docling 5m max"}],
+          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
+          "fieldConfig": {"defaults": {"unit": "percent", "thresholds": {"steps": [{"color": "blue", "value": null}, {"color": "green", "value": 1}, {"color": "yellow", "value": 50}]}}}
+        },
+        {
+          "id": 17, "type": "text", "title": "Reading GPU panels during ingest",
+          "gridPos": {"h": 6, "w": 24, "x": 0, "y": 38},
+          "options": {
+            "mode": "markdown",
+            "content": "### Ingest phases (PDF)\n1. **Docling** converts the PDF (GPU util on `docling-*`, `ollama-*` often **0%**).\n2. **Ollama** embeds chunks via `/api/embeddings` (expect `ollama-*` util and VRAM MiB to rise; Docling may idle).\n\n### Code / text / tabular ingest\nSkips Docling — expect **Ollama** 5m-max util **> 0%**. If whole GPU is busy but Ollama stays 0%, verify CUDA inside the pod (`auto/GPU-TROUBLESHOOTING.md`).\n\n### Legend shows both pods at 0%\n`KUBERNETES_VIRTUAL_GPUS` keeps a stable series per scheduled pod; idle pods still appear. Use **whole GPU** stat/timeseries for device load, **5m max** stats for recent activity per workload.\n\n### Prometheus on Ubuntu\n`kubectl -n monitoring port-forward svc/prometheus 9090:9090` then query API — see `auto/GPU-TROUBLESHOOTING.md`."
+          }
+        }
+      ]
+    }
+
+---
+# ── Grafana Deployment ────────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: rag
+  labels:
+    app: grafana
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      securityContext:
+        fsGroup: 472
+        runAsUser: 472
+      containers:
+        - name: grafana
+          image: grafana/grafana:10.4.2
+          env:
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              value: "admin"
+            - name: GF_SERVER_ROOT_URL
+              # gbox2 ships with the self-signed query.rag.local ingress (auto/30-ingress.yaml).
+              # Override at deploy time if you publish at a public domain (e.g. RAG_PUBLIC_DOMAIN).
+              value: "https://query.rag.local/grafana"
+            - name: GF_SERVER_SERVE_FROM_SUB_PATH
+              value: "true"
+            - name: GF_PATHS_PROVISIONING
+              value: /etc/grafana/provisioning
+            - name: GF_PATHS_DATA
+              value: /var/lib/grafana
+          ports:
+            - containerPort: 3000
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/grafana
+            - name: provisioning-datasources
+              mountPath: /etc/grafana/provisioning/datasources
+            - name: provisioning-dashboards
+              mountPath: /etc/grafana/provisioning/dashboards
+            - name: dashboard-json
+              mountPath: /var/lib/grafana/dashboards
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pvc-grafana
+        - name: provisioning-datasources
+          configMap:
+            name: grafana-provisioning
+            items:
+              - key: datasource.yaml
+                path: datasource.yaml
+        - name: provisioning-dashboards
+          configMap:
+            name: grafana-provisioning
+            items:
+              - key: dashboard-provider.yaml
+                path: dashboard-provider.yaml
+        - name: dashboard-json
+          configMap:
+            name: grafana-provisioning
+            items:
+              - key: system-dashboard.json
+                path: system-dashboard.json
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: rag
+spec:
+  type: ClusterIP
+  selector:
+    app: grafana
+  ports:
+    - port: 3000
+      targetPort: 3000

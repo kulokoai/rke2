@@ -1,0 +1,16 @@
+sku,product_name,warehouse,on_hand_units,reorder_point,unit_cost_usd,status
+SKU-A001,Sensor Module Type A,East,1240,500,18.50,healthy
+SKU-A002,Sensor Module Type B,East,420,500,21.30,low
+SKU-A003,Sensor Module Type C,East,82,500,24.10,critical
+SKU-B001,Gateway Hub Standard,Central,310,200,142.00,healthy
+SKU-B002,Gateway Hub Pro,Central,148,200,218.00,low
+SKU-B003,Gateway Hub Enterprise,Central,46,100,384.00,critical
+SKU-C001,Cable Assembly 1m,East,3420,1500,4.20,healthy
+SKU-C002,Cable Assembly 3m,East,2810,1500,7.80,healthy
+SKU-C003,Cable Assembly 10m,East,612,800,18.40,low
+SKU-D001,Mounting Bracket Single,West,890,400,3.10,healthy
+SKU-D002,Mounting Bracket Dual,West,245,400,5.40,low
+SKU-D003,Weatherproof Enclosure,West,168,250,28.60,low
+SKU-E001,Power Supply 12V,Central,720,300,14.80,healthy
+SKU-E002,Power Supply 24V,Central,84,300,22.10,critical
+SKU-E003,PoE Injector Kit,Central,512,250,38.40,healthy

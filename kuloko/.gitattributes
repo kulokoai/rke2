@@ -1,0 +1,8 @@
+# Shell scripts must be committed with mode 100755 (git update-index --chmod=+x).
+# On Linux, git pull checks out the index mode; 100644 => not executable.
+*.sh text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+# Config sourced by deploy.sh on the Linux host. rag_load_custom_conf strips CR
+# defensively, but keep these LF so the files are byte-identical on both ends.
+*.conf text eol=lf

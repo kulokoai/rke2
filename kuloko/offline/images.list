@@ -1,0 +1,38 @@
+# Container images used by auto/deploy.sh.
+# One image per line; # comments and blank lines are ignored.
+# Tags match auto/*.yaml unless noted — pin tags here for reproducible mirrors.
+
+# Core RAG stack (auto/)
+postgres:16-alpine
+# kuloko-db (auto/18-kuloko-data.yaml) is pinned separately from the rag postgres above.
+postgres:16.14-alpine
+redis:7.4.9-alpine
+qdrant/qdrant:v1.17.1
+ollama/ollama:0.30.7
+# Base for docling/Dockerfile. The pods run kuloko-docling:v1.33.0, built on the host.
+ghcr.io/docling-project/docling-serve:v1.33.0
+nginx:alpine
+nodered/node-red:latest
+curlimages/curl:latest
+# Build and runtime bases for face-recognition/Dockerfile.
+nvidia/cuda:12.8.1-cudnn-devel-ubuntu24.04
+nvidia/cuda:12.8.1-cudnn-runtime-ubuntu24.04
+
+# CXO UI — built locally; populate-mirror.sh saves ragtiny-ui:latest separately
+node:22-alpine
+# Bases for repo Dockerfiles. deploy.sh loads these from the mirror instead of pulling.
+python:3.12-slim
+python:3.11-slim
+
+# Device plugin (auto/06-nvidia-device-plugin.yaml). Same image on every GPU.
+nvcr.io/nvidia/k8s-device-plugin:v0.17.0
+
+# Monitoring (auto/40-monitoring.yaml, ENABLE_MONITORING=true)
+prom/prometheus:v2.51.2
+prom/node-exporter:v1.7.0
+quay.io/prometheus/blackbox-exporter:v0.25.0
+nvcr.io/nvidia/k8s/dcgm-exporter:3.3.5-3.4.0-ubuntu22.04
+grafana/grafana:10.4.2
+
+# Optional GitOps (ENABLE_GITOPS=true)
+alpine/k8s:1.31.4

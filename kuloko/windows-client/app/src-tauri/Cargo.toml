@@ -1,0 +1,122 @@
+[package]
+name = "kuloko-prep"
+version = "0.1.0"
+description = "Kuloko Prep — local document preparation for the Kuloko appliance"
+authors = ["Kuloko AI Foundry Inc."]
+edition = "2021"
+default-run = "kuloko-prep"
+# Proprietary. Never published to a registry; the mechanism is the subject of
+# a patent application in preparation.
+publish = false
+
+[lib]
+name = "kuloko_prep_lib"
+# `rlib` only. The Tauri template's `staticlib`/`cdylib` are the iOS and
+# Android build products; this is a Windows-only product and building them
+# costs two extra full codegen passes on every build.
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# NOTE ON WHAT IS ABSENT. Three crates from the MyButler template are
+# deliberately not here, and adding any of them is a defect:
+#
+#   keyring              — constraint 3. Session tokens live in memory only.
+#                          Nothing goes to the Credential Manager, ever.
+#   tauri-plugin-updater — constraint 4. An updater reaches a host that is not
+#                          the appliance. Distribution is admin-controlled,
+#                          served from the appliance (G-12).
+#   tauri-plugin-http    — the FRONTEND must have no network capability at
+#                          all. Every byte on the wire leaves from
+#                          `appliance::client`, which is the single
+#                          chokepoint the no-egress proof depends on.
+#
+# Likewise absent: pdf-extract, calamine, docx-rs, zip, genpdf. Docling is the
+# only parser (constraint 1), and a second parser sitting unused in the binary
+# is a second parser someone will eventually reach for.
+
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+thiserror = "2"
+
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "sync", "time", "io-util", "process", "fs"] }
+base64 = "0.22"
+futures = "0.3"
+
+# The ONLY HTTP client in the tree. `rustls-tls-manual-roots` rather than the
+# default webpki bundle: the appliance sits behind an internal CA on a private
+# network, so the administrator's CA is the whole trust store. Shipping the
+# Mozilla root bundle would mean the app trusts several hundred public CAs it
+# has no business trusting on an air-gapped network.
+reqwest = { version = "0.12", default-features = false, features = [
+    "json",
+    "multipart",
+    "stream",
+    "cookies",
+    "rustls-tls-manual-roots",
+] }
+rustls-pemfile = "2"
+# `ReaderStream` only — turns the source file into the byte stream
+# `reqwest::multipart` wants, so a 500 MB document is streamed from disk
+# rather than buffered into memory.
+tokio-util = { version = "0.7", features = ["io"] }
+
+sha2 = "0.10"
+hex = "0.4"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+# Wipes secrets from memory on drop rather than leaving them in freed pages.
+zeroize = { version = "1", features = ["derive"] }
+num_cpus = "1"
+
+# `release_max_level_info` statically compiles every `debug!`/`trace!` call —
+# macro body and format string alike — out of the shipped binary. Carried over
+# from MyButler for the same reason and one more: a compartment key must never
+# be recoverable from `strings kuloko-prep.exe`.
+#
+# IMPORTANT: this only strips debug and trace. An `info!`/`warn!`/`error!` that
+# formats a compartment still ships. The structural defence is
+# `session::Redacted`, whose Debug impl prints `<redacted>` — see that module.
+tracing = { version = "0.1", features = ["release_max_level_info"] }
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+tracing-appender = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_SystemInformation",
+    # WP-OR1: a mapped drive's network path (originals.rs).
+    "Win32_NetworkManagement_WNet",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "stream", "cookies", "rustls-tls-manual-roots"] }
+tokio = { version = "1", features = ["full"] }
+# `test` gives us the mock runtime, so the command surface can be exercised
+# through the real IPC path without a window. This is the seam where
+# argument-name mismatches between the frontend and the commands live.
+tauri = { version = "2", features = ["test"] }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "packed"
+
+[profile.dev.package."*"]
+debug = 0

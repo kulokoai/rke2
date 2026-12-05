@@ -1,0 +1,1065 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   Chat — the composer and the conversation, fitted to the sidebar chrome.
+
+   Before: the composer sat below the fold under the 56px top bar, with the
+   model / Top K / Output pickers stacked as full-size labelled fields and a
+   separate Send button at the far end. Now: question + send on one row, the
+   per-query settings in one slim row under it, and the whole chat sized to
+   the viewport so the composer is always on screen.
+
+   Tokens only (kuloko-tokens.css). No external references — air-gap.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── Viewport fit ─────────────────────────────────────────────────────── */
+/* chatMain pads 22px top and bottom; the chat fills what is left under the
+   top bar, and only the message feed scrolls. */
+.k-side-stage .k-os-chat {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--k-side-top-h, 56px) - 44px);
+  min-height: 0;
+}
+
+.k-side-stage .k-os-chat .conversationStage {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.k-side-stage .k-os-chat .heroStage {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── Composer ─────────────────────────────────────────────────────────── */
+.k-composer {
+  width: min(820px, 100%);
+  padding: 10px 12px 8px;
+  border: 1px solid var(--k-border);
+  border-radius: 16px;
+  background: var(--k-surface-raised);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+}
+
+/* Beats the OS chrome's glass treatment of .k-os-chat .chatComposer. */
+.k-side-stage .k-os-chat .k-composer {
+  background: var(--k-surface-raised);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.k-side-stage .k-os-chat .bottomComposer {
+  margin: 8px auto 0;
+  padding-top: 10px;
+}
+
+/* No focus ring on the question box itself: the caret already shows where
+   typing goes, and the app-wide ring (kuloko-tokens.css) drew a blue box
+   inside the composer. The composer just lifts slightly instead — neutral,
+   not blue. (The forced-colors outline in kuloko-tokens.css still applies
+   for Windows High Contrast users.) */
+.k-composer:focus-within {
+  border-color: var(--k-border-strong);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.chatComposer.k-composer textarea:focus,
+.chatComposer.k-composer textarea:focus-visible,
+.k-os-landing-ask textarea:focus,
+.k-os-landing-ask textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.k-os-landing-ask:focus-within {
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+}
+
+.k-composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--k-space-2);
+}
+
+.chatComposer.k-composer textarea {
+  flex: 1;
+  width: auto;
+  min-height: 28px;
+  max-height: 220px;
+  margin: 0;
+  padding: 5px 4px;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow-y: auto;
+  background: transparent;
+  color: var(--k-text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  box-shadow: none;
+}
+
+/* UI review (2026-11-05): the landing ask box's placeholder runs to two
+   lines at desktop width. The auto-grow only measured it on some loads, so
+   /chat showed the second line cut in half. Room for two lines up front. */
+.chatComposer.k-composer.heroComposer textarea {
+  min-height: 55px;
+}
+
+/* Add a photo of a face: in the box, where the words go. */
+.k-composer-attach {
+  appearance: none;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--k-text-muted);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.k-composer-attach:hover:not(:disabled) {
+  background: var(--k-surface-sunken);
+  color: var(--k-text);
+}
+
+.k-composer-attach:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* The photo added to the search, above the words, until Send or removed. */
+.k-composer-photo {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  margin-bottom: var(--k-space-2);
+  padding: 6px 8px;
+  border: 1px solid var(--k-border-subtle);
+  border-radius: 10px;
+  background: var(--k-surface-sunken);
+  font-size: 13px;
+}
+
+.k-composer-photo .k-face-probe {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  border-radius: 6px;
+}
+
+.k-composer-photo-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.k-composer-photo-hint {
+  flex: 1;
+  min-width: 0;
+  color: var(--k-text-muted);
+}
+
+.k-composer-photo-remove {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--k-text-muted);
+  cursor: pointer;
+}
+
+.k-composer-photo-remove:hover:not(:disabled) {
+  background: var(--k-surface);
+  color: var(--k-text);
+}
+
+.k-composer-send {
+  appearance: none;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--k-accent);
+  color: var(--k-accent-text);
+  cursor: pointer;
+  transition: background 120ms ease, opacity 120ms ease;
+}
+
+.k-composer-send:hover:not(:disabled) {
+  background: var(--k-accent-hover);
+}
+
+.k-composer-send:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.k-composer-spin {
+  animation: k-composer-spin 0.9s linear infinite;
+}
+
+@keyframes k-composer-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-composer-spin { animation: none; }
+}
+
+/* The settings row: everything already defaulted, small, one line. */
+.k-composer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--k-border-subtle);
+}
+
+/* The three pickers keep their components and accessible names; only the
+   floating "LLM / TOP K / OUTPUT" labels above them become inline captions. */
+.k-composer-tools .modelSelector,
+.k-composer-tools .topKSelector,
+.k-composer-tools .outputFormatSelector {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  min-width: 0;
+}
+
+.k-composer-tools .modelSelectorLabel,
+.k-composer-tools .topKSelectorLabel,
+.k-composer-tools .outputFormatSelectorLabel {
+  position: static;
+  font-size: 10px;
+  font-weight: var(--k-weight-semi);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--k-text-muted);
+}
+
+.k-composer-tools select,
+.k-composer-tools input[type="number"] {
+  width: auto;
+  height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-pill);
+  background: var(--k-surface-raised);
+  color: var(--k-text);
+  font: inherit;
+  font-size: var(--k-text-sm);
+}
+
+.k-composer-tools .modelSelector select {
+  max-width: 220px;
+}
+
+/* An auto-width select sizes to its LONGEST option, and Output carries long
+   "… - Coming soon" entries; cap it to what the chosen value needs. */
+.k-composer-tools .outputFormatSelector select {
+  max-width: 130px;
+}
+
+.k-composer-tools input[type="number"] {
+  width: 64px;
+}
+
+.k-composer-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;          /* globals give .advancedToggleButton a fixed 88px */
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-pill);
+  background: transparent;
+  color: var(--k-text);
+  font: inherit;
+  font-size: var(--k-text-sm);
+  cursor: pointer;
+}
+
+.k-composer-chip:hover,
+.k-composer-chip.is-active {
+  background: var(--k-surface-hover);
+}
+
+.k-composer-hint {
+  margin-left: auto;
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+  white-space: nowrap;
+}
+
+/* The Advanced filters panel, when open, sits under the settings row. */
+.k-composer-tools + * {
+  margin-top: 8px;
+}
+
+@media (max-width: 900px) {
+  .k-composer-hint { display: none; }
+}
+
+/* ── Conversation ─────────────────────────────────────────────────────── */
+.k-side-stage .messageFeed {
+  max-width: 860px;
+  gap: 12px;
+  padding: 8px 8px 16px;
+}
+
+.k-side-stage .messageBubble {
+  padding: 10px 14px;
+  border-radius: 14px;
+  line-height: 1.55;
+  border-color: var(--k-border-subtle);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.k-side-stage .messageBubble p,
+.k-side-stage .messageBubble li {
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+/* Answer formatting (lib/chat/lightMarkdown.tsx): paragraphs, lists, code. */
+.k-side-stage .messageBubble p + p,
+.k-side-stage .messageBubble p + ul,
+.k-side-stage .messageBubble p + ol,
+.k-side-stage .messageBubble ul + p,
+.k-side-stage .messageBubble ol + p {
+  margin-top: 8px;
+}
+
+.k-side-stage .messageBubble ul,
+.k-side-stage .messageBubble ol {
+  margin: 4px 0;
+  padding-left: 22px;
+}
+
+.k-side-stage .messageBubble li + li {
+  margin-top: 2px;
+}
+
+.k-side-stage .messageBubble code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--k-surface-sunken);
+  font-family: var(--k-font-mono);
+  font-size: 0.9em;
+}
+
+.k-side-stage .messageBubble .messageHeading {
+  margin-top: 10px;
+}
+
+.k-side-stage .userMessage {
+  background: #eaf1fb;
+  border-color: transparent;
+  border-bottom-right-radius: 4px;
+}
+
+.k-side-stage .assistantMessage {
+  background: var(--k-surface-raised);
+  border-bottom-left-radius: 4px;
+}
+
+/* ── Home's Ask box: same keyboard rule, same hint ────────────────────── */
+.k-os-landing-ask-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--k-space-3);
+}
+
+.k-os-landing-ask-foot .k-composer-hint {
+  margin-left: 4px;
+}
+
+.k-os-landing-ask button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   WP-S2 — one search screen: the start, and results in tabs
+   (wireframe addendum rev 2, "F + G"). Tokens only; nothing remote.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── Start ────────────────────────────────────────────────────────────── */
+.k-side-stage .k-os-chat .k-start {
+  gap: 16px;
+  align-content: center;
+  overflow-y: auto;
+}
+
+.heroStage.k-start h1 {
+  font-size: 34px;
+  font-weight: var(--k-weight-semi, 600);
+  letter-spacing: -0.02em;
+}
+
+.k-start-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  width: min(820px, 100%);
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.k-start-kind {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--k-border-subtle);
+  border-radius: 12px;
+  background: var(--k-surface-raised);
+}
+
+.k-start-kind a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.k-start-kind:has(a):hover {
+  border-color: var(--k-border);
+}
+
+.k-start-kind b {
+  font-size: 13.5px;
+}
+
+.k-start-kind span {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--k-text-muted);
+}
+
+.k-start-kind.is-coming {
+  opacity: 0.55;
+}
+
+.k-start-try {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(820px, 100%);
+  margin: 0 auto;
+}
+
+.k-start-try-label {
+  margin: 0 8px 2px;
+  font-size: 11px;
+  font-weight: var(--k-weight-semi, 600);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--k-text-muted);
+}
+
+.k-start-try-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--k-text-muted);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.k-start-try-row:hover:not(:disabled) {
+  background: var(--k-surface-sunken);
+  color: var(--k-text);
+}
+
+.k-composer-intent {
+  margin: 6px 2px 0;
+  font-size: 12px;
+  color: var(--k-text-muted);
+}
+
+/* ── Results ──────────────────────────────────────────────────────────── */
+/* A result needs the width: the answer beside its evidence. */
+.k-side-stage .messageFeed {
+  max-width: 1120px;
+}
+
+.k-side-stage .assistantMessage.resultMessage {
+  width: 100%;
+  max-width: 100%;
+  justify-self: stretch;
+  padding: 4px 16px 10px;
+}
+
+/* One search's results, stacked: Answer, Photos, Faces, Documents. Every
+   section is shown; an empty one says so in one line. */
+.k-results {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.k-results-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.k-results-section + .k-results-section {
+  padding-top: 14px;
+  border-top: 1px solid var(--k-border-subtle);
+}
+
+.k-result-count {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--k-surface-sunken);
+  color: var(--k-text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-align: center;
+  text-transform: none;
+}
+
+.k-result-answer {
+  min-width: 0;
+}
+
+.k-result-sec {
+  margin: 0;
+  font-size: 11px;
+  font-weight: var(--k-weight-semi, 600);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--k-text-muted);
+}
+
+.k-result-pending,
+.k-result-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--k-text-muted);
+}
+
+.k-result-faces {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 560px;
+}
+
+.k-result-faces p {
+  margin: 0;
+}
+
+/* The evidence column's photos: the first few, small. */
+.photoBlock--compact .photoGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px;
+}
+
+.photoBlock--compact .photoTileName,
+.photoBlock--compact .photoTileTime {
+  font-size: 11px;
+}
+
+.photoBlockAll {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--k-accent);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.photoBlockAll:hover {
+  text-decoration: underline;
+}
+
+/* WP-S3: an earlier result, collapsed to one line above the latest. */
+.k-result-collapsed {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  padding: 4px 0 2px;
+}
+
+.k-result-collapsed-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  color: var(--k-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* WP-S4: the Faces section — the words matched against descriptions of faces. */
+.k-faces-lead {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--k-warn);
+  border-radius: 4px;
+  background: var(--k-warn-bg);
+  font-size: 13px;
+}
+
+.k-result-faces {
+  max-width: none;
+}
+
+/* Official mugshots, then unknown faces: two headed groups, never mixed. */
+.k-face-group {
+  margin-top: 14px;
+}
+
+.k-face-group-title {
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.k-face-group .k-result-how {
+  margin: 0 0 8px;
+}
+
+.k-face-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k-face-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.k-face-photo {
+  position: relative;
+  display: block;
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-sm, 6px);
+  background: var(--k-surface-sunken);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.k-face-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.k-face-class {
+  font-size: 11.5px;
+}
+
+.k-face-label {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.k-face-description {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.k-face-file {
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--k-font-mono);
+  font-size: 11px;
+  color: var(--k-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-face-compare {
+  font-size: 13px;
+  color: var(--k-accent);
+}
+
+/* WP-F1F: a face photo dropped anywhere on the search screen. */
+.k-side-stage .k-os-chat {
+  position: relative;
+}
+
+.k-drop-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--k-accent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--k-surface-raised) 88%, transparent);
+  color: var(--k-text);
+  font-size: 18px;
+  font-weight: var(--k-weight-semi, 600);
+  pointer-events: none;
+}
+
+.k-start-kind-button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.k-start-kind:has(.k-start-kind-button):hover {
+  border-color: var(--k-border);
+}
+
+/* A reopened question made with a photo: the photo is not kept, its name is. */
+.k-face-probe-name {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  color: var(--k-text-muted);
+}
+
+/* The caller's own photo, small, in its question. */
+.k-face-probe {
+  display: block;
+  max-width: 160px;
+  max-height: 160px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+/* ── One search's hits, best first (Tery, 2026-11-02) ─────────────────── */
+.k-results {
+  gap: 12px;
+}
+
+.k-results-lead,
+.k-results-note {
+  margin: 0;
+  color: var(--k-text-muted);
+  font-size: var(--k-text-sm);
+}
+
+.k-results-nothing {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.k-results-nothing-title {
+  margin: 0;
+  color: var(--k-text);
+  font-weight: var(--k-weight-semi);
+}
+
+.k-results-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.k-hits {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k-hit-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.k-hit {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--k-border-subtle);
+  border-radius: var(--k-radius-sm);
+  background: var(--k-surface-raised);
+}
+
+.k-hit-thumb {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--k-border-subtle);
+  border-radius: var(--k-radius-sm);
+  background: var(--k-surface-sunken);
+  color: var(--k-text-muted);
+  cursor: pointer;
+}
+
+.k-hit-thumb:focus-visible,
+.k-hit-title:focus-visible {
+  outline: 2px solid var(--k-accent);
+  outline-offset: 2px;
+}
+
+.k-hit-icon {
+  grid-area: 1 / 1;
+}
+
+.k-hit-img {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.k-hit-time {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--k-surface);
+  color: var(--k-text);
+  font-family: var(--k-font-mono);
+  font-size: var(--k-text-xs);
+}
+
+.k-hit-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.k-hit-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.k-hit-title {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--k-accent);
+  font: inherit;
+  font-weight: var(--k-weight-semi);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.k-hit-kind {
+  color: var(--k-text-muted);
+  font-size: var(--k-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.k-hit-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  color: var(--k-text-muted);
+  font-size: var(--k-text-sm);
+}
+
+.k-hit-download {
+  margin-left: auto;
+  color: var(--k-text-muted);
+  font-size: var(--k-text-xs);
+}
+
+.k-hit-text {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--k-text);
+  font-size: var(--k-text-sm);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.k-results-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+}
+
+.k-results-foot:empty {
+  display: none;
+}
+
+@media (max-width: 520px) {
+  .k-hit-thumb {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+/* The matched face, outlined in the viewer. */
+.lightboxFrame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+
+.lightboxFaceBox {
+  position: absolute;
+  border: 3px solid #f5b400;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.k-video-viewer {
+  max-width: min(960px, 96vw);
+}
+
+.k-video-player {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  background: #000;
+}
+
+/* WP-OR1: where a document's original lives, and the way to it. */
+.k-origin {
+  margin: 6px 0 0;
+  font-size: var(--k-text-xs);
+  color: var(--k-text);
+  overflow-wrap: anywhere;
+}
+
+.k-origin-muted {
+  color: var(--k-text-muted);
+}
+
+.k-origin-label {
+  font-weight: 600;
+}
+
+.k-origin-path {
+  font-family: var(--k-font-mono);
+  font-size: var(--k-text-xs);
+  user-select: all;
+}
+
+.k-origin-note {
+  color: var(--k-text-muted);
+}
+
+.k-origin-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.k-origin-ask {
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--k-accent);
+  font-size: var(--k-text-xs);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.k-origin-warn {
+  margin: 6px 0 0;
+  color: var(--k-danger, #b42318);
+  font-size: var(--k-text-xs);
+  font-weight: 600;
+}
+
+.k-origin-player {
+  margin-top: 8px;
+}
+
+.k-origin-player .k-video-player,
+.k-origin-player .lightboxImage {
+  max-width: 100%;
+  max-height: 60vh;
+}

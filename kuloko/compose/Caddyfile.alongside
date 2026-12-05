@@ -1,0 +1,64 @@
+# =============================================================================
+# Kuloko reverse proxy — ALONGSIDE MODE ONLY (WP5b: side doors closed).
+#
+# Mounted over /etc/caddy/Caddyfile by docker-compose.alongside.yml. The
+# serve-mode Caddyfile is untouched until WP7's cutover.
+#
+# The ONLY LAN surface in alongside mode:
+#   /api/*  -> kuloko-api (the authenticated control plane)
+#   /*      -> rag-ui
+#
+# Removed relative to the serve-mode config: direct routes to Node-RED
+# (/query, /upload, nodered.rag.local admin UI), Qdrant, Ollama, Docling and
+# the static file host. Every other hostname or plain-HTTP request gets 404.
+# Operators reach the Node-RED editor via a localhost socat forward — see
+# CLAUDE.md "Operator access after WP5".
+# =============================================================================
+{
+	http_port {$CADDY_HTTP_PORT:8080}
+	https_port {$CADDY_HTTPS_PORT:8443}
+	auto_https off
+	servers {
+		protocols h1 h2
+	}
+}
+
+(edge) {
+	tls /etc/caddy/certs/rag.crt /etc/caddy/certs/rag.key {
+		protocols tls1.2 tls1.3
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+}
+
+# HTTP -> HTTPS for the app host; anything else on :8080 is refused.
+http://query.rag.local {
+	redir https://query.rag.local:{$CADDY_HTTPS_PORT}{uri} 301
+}
+
+http:// {
+	respond 404
+}
+
+# ── The single authenticated front door ──────────────────────────────────────
+https://query.rag.local {
+	import edge
+	handle /api/* {
+		reverse_proxy kuloko-api:8000
+	}
+	handle {
+		reverse_proxy rag-ui:3000
+	}
+}
+
+# ── Catch-all: qdrant/ollama/docling/nodered/files hosts no longer exist ────
+https:// {
+	import edge
+	respond 404
+}

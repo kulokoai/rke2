@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>KULOKO Sovereign Appliances</title>
+    <style>
+        body { 
+            font-family: 'Segoe UI', Arial, sans-serif; 
+            margin: 0; 
+            padding: 40px;
+            background: #f5f5f5;
+            color: #333;
+        }
+        
+        .slide {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin-bottom: 40px;
+            padding: 60px;
+            min-height: 350px;
+        }
+        
+        .slide-title {
+            color: #1a5abf;
+            font-size: 2.5em;
+            font-weight: bold;
+            border-bottom: 3px solid #e74c3c;
+            padding-bottom: 10px;
+            margin-bottom: 30px;
+        }
+        
+        .slide-content p {
+            font-size: 1.4em;
+            line-height: 1.8;
+            margin-bottom: 20px;
+        }
+        
+        ul { 
+            list-style-type: none; 
+            padding-left: 0; 
+        }
+        
+        li::marker { 
+            color: #e74c3c; 
+            font-weight: bold; 
+        }
+
+        .kicker {
+            background: linear-gradient(rgba(255,0,0,.8), rgba(0,122,255,.8));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        @media print {
+            body { padding: 20px; }
+            .slide {
+                box-shadow: none;
+                border: 1px solid #ccc;
+                margin-bottom: 20pt;
+                page-break-after: always;
+            }
+            .slide-title {
+                color: #1a5abf !important; 
+                -webkit-text-fill-color: #1a5abf;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="slide">
+    <div class="slide-content kicker slide-title">KULOKO SOVEREIGN APPLIANCES</div>
+    <p><strong>Local hardware that you own, forever.</strong></p>
+</div>
+
+<div class="slide">
+    <div class="slide-title">The Digital Evidence Crisis</div>
+    <ul class="slide-content">
+        <li><strong>Ephemeral cloud storage:</strong> Data lives on remote servers controlled by third parties whose retention policies change constantly.</li>
+        <li><strong>Forensic access problems without encryption keys:</strong> Warrants become dead letters when suspects know the data is encrypted somewhere far away and you can't find it, much less get to it.</li>
+        <li>Leaked metadata from browser history creates patterns.</li>
+    </ul>
+</div>
+
+<div class="slide">
+    <div class="slide-title">Local Encrypted Hardware Appliance Boxes</div>
+    <p>The solution is local hardware. We ship you small, self-contained appliance boxes—like tiny server machines—that run on your premises.</p>
+    <ul>
+        <li><strong>No cloud dependency:</strong> All data stays connected to appliances via LAN.</li>
+        <li>Built-in encryption at rest and in transit using AES-256.</li>
+        <li>On-site forensic imaging capabilities for chain of custody</li>
+    </ul>
+</div>
+
+<div class="slide">
+    <div class="slide-title">Police Agency Workflow</div>
+    
+    <p><strong>Pipeline:</strong></p>
+    <ol class="slide-content">
+        <li>Detectives upload warrant drafts to appliance #1.</li>
+        <li>Messenger carries USB drive (encrypted!) over to lab at another location.</li>
+        <li>Lab plugs into their own appliance via internal network—no internet needed at all. No exposure.</li>
+    </ol>
+</div>
+
+<div class="slide">
+    <div class="slide-title">License: Free AGPL, You Own Everything Forever</div>
+    
+    <p><strong>The deal is this:</strong></p>
+    <ul class="slide-content">
+        <li><strong>Free use forever.</strong> One-time purchase; no subscriptions ever.</li>
+        <li><strong>You get the source code immediately</strong>—we don't hold it back with any delay or negotiation on our part.</li>
+    </ul>
+    
+    <p>What gets sold here is <em>the physical machine and box alone, plus warranty service from us if anything breaks in its first year.</em></p>
+</body>
+</html>

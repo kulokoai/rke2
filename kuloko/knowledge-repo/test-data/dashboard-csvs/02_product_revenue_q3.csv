@@ -1,0 +1,9 @@
+product_name,category,units_sold,revenue_usd,gross_margin_pct
+Atlas Pro Subscription,SaaS,4820,964000,72.4
+Atlas Lite Subscription,SaaS,12450,623500,68.1
+Insight Analytics Add-on,SaaS,1890,378000,75.3
+DataConnect API Tier,SaaS,640,512000,81.2
+Onboarding Services,Services,210,294000,42.5
+Enterprise Training,Services,86,172000,38.7
+Implementation Consulting,Services,54,243000,35.4
+Premium Support Contract,Support,312,468000,58.9

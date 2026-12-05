@@ -1,0 +1,60 @@
+{
+  "name": "gbox2",
+  "displayName": "gbox2 Code RAG",
+  "description": "Connect VS Code to your air-gapped gbox2 code index (rag-code + DeepSeek-Coder).",
+  "version": "0.1.0",
+  "publisher": "gbox2",
+  "license": "UNLICENSED",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gbox2/gbox2.git"
+  },
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "gbox2.configure",
+        "title": "gbox2: Configure connection"
+      },
+      {
+        "command": "gbox2.testConnection",
+        "title": "gbox2: Test connection"
+      },
+      {
+        "command": "gbox2.openDocs",
+        "title": "gbox2: Open setup documentation"
+      }
+    ],
+    "configuration": {
+      "title": "gbox2",
+      "properties": {
+        "gbox2.baseUrl": {
+          "type": "string",
+          "default": "https://query.rag.local",
+          "description": "gbox2 rag-ui base URL (LAN hostname)."
+        },
+        "gbox2.mcpServerPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional full path to gbox2-mcp dist/index.js (if not bundled in the VSIX)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository --allow-unused-files-pattern --allow-star-activation --skip-license"
+  },
+  "devDependencies": {
+    "@types/node": "22.13.8",
+    "@types/vscode": "1.96.0",
+    "typescript": "5.7.3",
+    "@vscode/vsce": "3.4.2"
+  }
+}

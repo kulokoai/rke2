@@ -1,0 +1,1005 @@
+/* OS-shell chrome tokens. Extends WP-UX6 semantic tokens.
+   Components consume --k-os-* only. AppSidebarShell mounts this chrome. */
+
+:root {
+  --k-os-radius: 18px;
+  --k-os-radius-pill: 999px;
+  --k-os-dock-size: 56px;
+  --k-os-dock-gap: var(--k-space-2);
+  --k-os-glass: rgba(255, 255, 255, 0.82);
+  --k-os-glass-border: rgba(15, 23, 42, 0.16);
+  --k-os-glass-ink: var(--k-text);
+  --k-os-elev: 0 10px 28px rgba(15, 23, 42, 0.12);
+  --k-os-duration-fast: 160ms;
+  --k-os-duration-med: 280ms;
+  --k-os-duration-dock: 180ms;
+  --k-os-duration-fade: 220ms;
+  --k-os-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --k-os-blur: 22px;
+}
+
+:root[data-theme="dark"] {
+  --k-os-glass: rgba(22, 33, 58, 0.82);
+  --k-os-glass-border: rgba(255, 255, 255, 0.18);
+  --k-os-elev: 0 10px 28px rgba(0, 0, 0, 0.32);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --k-os-glass: rgba(22, 33, 58, 0.82);
+    --k-os-glass-border: rgba(255, 255, 255, 0.18);
+    --k-os-elev: 0 10px 28px rgba(0, 0, 0, 0.32);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --k-os-duration-fast: 0s;
+    --k-os-duration-med: 0s;
+    --k-os-duration-dock: 0s;
+    --k-os-duration-fade: 0s;
+  }
+}
+
+.k-os-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(120% 70% at 50% -8%, rgba(176, 208, 236, 0.42), transparent 55%),
+    radial-gradient(90% 50% at 100% 110%, rgba(232, 220, 196, 0.28), transparent 48%),
+    var(--k-surface);
+  color: var(--k-text);
+}
+
+.k-os-top {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--k-space-3);
+  padding: var(--k-space-3) var(--k-space-5);
+  padding-left: calc(var(--k-os-dock-size) + var(--k-space-6));
+  pointer-events: none;
+}
+
+.k-os-top > * {
+  pointer-events: auto;
+}
+
+.k-os-top-end {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-3);
+}
+
+.k-os-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--k-os-radius-pill);
+  background: var(--k-os-glass);
+  border: 1px solid var(--k-os-glass-border);
+  backdrop-filter: blur(var(--k-os-blur));
+  -webkit-backdrop-filter: blur(var(--k-os-blur));
+  box-shadow: var(--k-os-elev);
+}
+
+.k-os-segment button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--k-text-muted);
+  font: inherit;
+  font-size: var(--k-text-sm);
+  font-weight: var(--k-weight-medium);
+  padding: 6px 14px;
+  border-radius: var(--k-os-radius-pill);
+  cursor: pointer;
+  transition:
+    background var(--k-os-duration-fast) var(--k-os-ease),
+    color var(--k-os-duration-fast) var(--k-os-ease);
+}
+
+.k-os-segment button[aria-current="true"] {
+  background: var(--k-surface-raised);
+  color: var(--k-text);
+}
+
+.k-os-stage {
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--k-space-6) var(--k-space-6);
+  padding-left: calc(var(--k-os-dock-size) + var(--k-space-8));
+  animation: k-os-fade var(--k-os-duration-fade) var(--k-os-ease);
+}
+
+@keyframes k-os-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.k-os-dock {
+  position: fixed;
+  left: var(--k-space-4);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--k-os-dock-gap);
+  width: calc(var(--k-os-dock-size) + var(--k-space-2) * 2);
+  padding: var(--k-space-2);
+  border-radius: var(--k-os-radius);
+  background: var(--k-os-glass);
+  border: 1px solid var(--k-os-glass-border);
+  backdrop-filter: blur(var(--k-os-blur));
+  -webkit-backdrop-filter: blur(var(--k-os-blur));
+  box-shadow: var(--k-os-elev);
+  overflow: visible;
+}
+
+.k-os-dock-item {
+  position: relative;
+  flex: 0 0 var(--k-os-dock-size);
+  width: var(--k-os-dock-size);
+  height: var(--k-os-dock-size);
+}
+
+.k-os-dock a,
+.k-os-dock-btn {
+  position: relative;
+  z-index: var(--k-os-dock-z, 0);
+  width: var(--k-os-dock-size);
+  height: var(--k-os-dock-size);
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--k-text);
+  text-decoration: none;
+  background: transparent;
+  transform: scale(var(--k-os-dock-scale, 1));
+  transform-origin: center center;
+  will-change: transform;
+  transition:
+    transform var(--k-os-duration-dock) var(--k-os-ease),
+    background var(--k-os-duration-fast) var(--k-os-ease);
+}
+
+.k-os-dock a:hover,
+.k-os-dock-btn:hover {
+  background: var(--k-surface-hover);
+}
+
+.k-os-dock a[aria-current="page"] {
+  background: var(--k-surface-raised);
+}
+
+.k-os-dock svg {
+  width: 22px;
+  height: 22px;
+}
+
+.k-os-dock-btn {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.k-os-dock-label {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  z-index: 5;
+  padding: 3px 8px;
+  border-radius: var(--k-os-radius-pill);
+  background: var(--k-os-glass);
+  border: 1px solid var(--k-os-glass-border);
+  box-shadow: var(--k-os-elev);
+  color: var(--k-text);
+  font-size: var(--k-text-2xs);
+  font-weight: var(--k-weight-medium);
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-50%) translateX(-4px);
+  transition:
+    opacity var(--k-os-duration-dock) var(--k-os-ease),
+    transform var(--k-os-duration-dock) var(--k-os-ease);
+}
+
+.k-os-dock-item.is-named .k-os-dock-label {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}
+
+.k-os-account {
+  position: relative;
+}
+
+.k-os-account-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin: 0;
+  line-height: 1;
+  border-radius: var(--k-os-radius-pill);
+  border: 1px solid var(--k-os-glass-border);
+  background: var(--k-os-glass);
+  color: var(--k-os-glass-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--k-weight-medium);
+  cursor: pointer;
+  backdrop-filter: blur(var(--k-os-blur));
+  -webkit-backdrop-filter: blur(var(--k-os-blur));
+  box-shadow: var(--k-os-elev);
+}
+
+.k-os-account-initial {
+  display: block;
+  line-height: 1;
+}
+
+.k-os-account-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--k-os-glass);
+  border: 1px solid var(--k-os-glass-border);
+  backdrop-filter: blur(var(--k-os-blur));
+  -webkit-backdrop-filter: blur(var(--k-os-blur));
+  box-shadow: var(--k-os-elev);
+  z-index: 50;
+}
+
+.k-os-account-meta {
+  margin: 0;
+  padding: 8px 10px 6px;
+  font-size: var(--k-text-sm);
+  color: var(--k-text);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.k-os-account-meta span {
+  color: var(--k-text-muted);
+  font-size: var(--k-text-xs);
+}
+
+.k-os-account-menu a,
+.k-os-account-menu button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--k-text);
+  font: inherit;
+  font-size: var(--k-text-sm);
+  text-align: left;
+  text-decoration: none;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.k-os-account-menu a:hover,
+.k-os-account-menu button:hover {
+  background: var(--k-surface-hover);
+}
+
+.k-os-account-version {
+  color: var(--k-text-muted);
+  margin-left: 6px;
+}
+
+.k-os-chat-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  margin-bottom: var(--k-space-3);
+}
+
+.k-os-chat-history-btn,
+.k-os-sheet-close,
+.k-os-sheet-rename {
+  appearance: none;
+  border: 0;
+  background: var(--k-os-glass);
+  border: 1px solid var(--k-os-glass-border);
+  color: var(--k-text);
+  font: inherit;
+  font-size: var(--k-text-sm);
+  cursor: pointer;
+  padding: 6px 12px;
+  border-radius: var(--k-os-radius-pill);
+}
+
+.k-os-chat-current {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--k-weight-medium);
+}
+
+.k-os-chat-bar-label {
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+
+.k-os-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: color-mix(in srgb, var(--k-text) 18%, transparent);
+}
+
+.k-os-sheet {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(320px, 92vw);
+  max-width: 320px;
+  height: 100%;
+  background: var(--k-os-glass);
+  border-left: 1px solid var(--k-os-glass-border);
+  backdrop-filter: blur(var(--k-os-blur));
+  -webkit-backdrop-filter: blur(var(--k-os-blur));
+  animation: k-os-sheet-in var(--k-os-duration-med) var(--k-os-ease);
+}
+
+@keyframes k-os-sheet-in {
+  from { transform: translateX(12px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+.k-os-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--k-space-2);
+  padding: var(--k-space-3) var(--k-space-4);
+  border-bottom: 1px solid var(--k-os-glass-border);
+}
+
+.k-os-sheet-head h2 {
+  margin: 0;
+  font-size: var(--k-text-md, 1rem);
+  font-weight: var(--k-weight-medium);
+}
+
+.k-os-sheet-body {
+  overflow: auto;
+  padding: var(--k-space-3) var(--k-space-4) var(--k-space-5);
+}
+
+.k-os-sheet-group {
+  margin-bottom: var(--k-space-4);
+}
+
+.k-os-sheet-group h3 {
+  margin: 0 0 6px;
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+  font-weight: var(--k-weight-medium);
+}
+
+.k-os-sheet-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.k-os-sheet-group li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 10px;
+}
+
+.k-os-sheet-group li.is-active {
+  background: var(--k-surface-raised);
+}
+
+.k-os-sheet-item {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--k-text);
+  font: inherit;
+  font-size: var(--k-text-sm);
+  text-align: left;
+  padding: 8px 10px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-os-sheet-rename {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  background: transparent;
+}
+
+.k-os-sheet-group input {
+  font: inherit;
+  width: 100%;
+  margin: 4px 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--k-os-glass-border);
+  background: var(--k-surface-raised);
+  color: var(--k-text);
+}
+
+.k-os-chat .heroStage {
+  min-height: calc(100vh - 220px);
+}
+
+.k-os-chat .chatComposer {
+  background: var(--k-os-glass);
+  border: 1px solid var(--k-os-glass-border);
+  box-shadow: var(--k-os-elev);
+  backdrop-filter: blur(var(--k-os-blur));
+  -webkit-backdrop-filter: blur(var(--k-os-blur));
+}
+
+.k-os-chat .bottomComposer {
+  background: var(--k-os-glass);
+}
+
+.k-os-shell .k-ui-banner {
+  margin: 0 0 var(--k-space-4);
+  padding: var(--k-space-3) var(--k-space-4);
+  border: 1px solid var(--k-os-glass-border);
+  border-radius: 14px;
+  box-shadow: var(--k-os-elev);
+  backdrop-filter: blur(var(--k-os-blur));
+  -webkit-backdrop-filter: blur(var(--k-os-blur));
+}
+
+.k-os-shell .k-ui-banner--warn {
+  background: color-mix(in srgb, var(--k-warn-bg) 82%, white);
+  border-color: color-mix(in srgb, var(--k-warn) 40%, var(--k-os-glass-border));
+}
+
+.k-os-shell .k-ui-banner--info {
+  background: color-mix(in srgb, var(--k-info-bg) 82%, white);
+}
+
+.k-os-shell .k-ui-banner__action {
+  border-radius: var(--k-os-radius-pill);
+  padding: 6px 12px;
+  background: var(--k-surface-raised);
+  border: 1px solid var(--k-os-glass-border);
+  text-decoration: none;
+}
+
+.chatMain.chatMain--landing {
+  padding: 0;
+  min-height: 0;
+}
+
+.chatMain--landing .k-ui-banner {
+  margin: var(--k-space-3) 0 var(--k-space-2);
+}
+
+.k-os-landing {
+  position: relative;
+  isolation: isolate;
+  min-height: calc(100vh - 88px);
+  overflow: hidden;
+}
+
+.k-os-landing-sky {
+  position: absolute;
+  inset: -40px;
+  z-index: 0;
+  background:
+    radial-gradient(120% 70% at 50% 100%, rgba(255, 255, 255, 0.28), transparent 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(247, 248, 251, 0.38));
+  pointer-events: none;
+}
+
+.k-os-shell--sky::before {
+  content: "";
+  position: fixed;
+  inset: -48px;
+  z-index: 0;
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(247, 248, 251, 0.46)),
+    url("/os/landing-sky.jpg");
+  background-size: cover;
+  background-position: center;
+  filter: blur(24px);
+  pointer-events: none;
+}
+
+.k-os-shell--sky .k-os-top,
+.k-os-shell--sky .k-os-stage {
+  position: relative;
+  z-index: 1;
+}
+
+/* The top bar must stay ABOVE the stage. At equal z-index the stage, later in
+   the DOM, painted over the bar's dropdowns: on the landing the account menu
+   opened but every click landed on .k-os-landing beneath it (Profile &
+   Security, About and Sign out all dead on Home only). */
+.k-os-shell--sky .k-os-top {
+  z-index: 2;
+}
+
+.k-os-landing-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--k-space-5);
+  padding: 10vh var(--k-space-6) 8vh;
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.k-os-landing-hello {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(1.6rem, 3vw, 2.4rem);
+  font-weight: var(--k-weight-medium);
+  letter-spacing: -0.02em;
+}
+
+.k-os-landing-ask {
+  width: min(640px, 92vw);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--k-space-2);
+  padding: var(--k-space-3);
+  border-radius: var(--k-os-radius);
+  background: var(--k-os-glass);
+  border: 1px solid var(--k-os-glass-border);
+  backdrop-filter: blur(var(--k-os-blur));
+  -webkit-backdrop-filter: blur(var(--k-os-blur));
+  box-shadow: var(--k-os-elev);
+}
+
+.k-os-landing-ask-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.k-os-landing-ask textarea {
+  font: inherit;
+  resize: none;
+  min-height: 72px;
+  border: 0;
+  background: transparent;
+  color: var(--k-text);
+  padding: 8px 4px;
+}
+
+.k-os-landing-ask button {
+  appearance: none;
+  align-self: flex-end;
+  border: 1px solid var(--k-os-glass-border);
+  border-radius: var(--k-os-radius-pill);
+  padding: 8px 16px;
+  font: inherit;
+  font-size: var(--k-text-sm);
+  font-weight: var(--k-weight-medium);
+  background: var(--k-surface-raised);
+  color: var(--k-text);
+  cursor: pointer;
+}
+
+.k-os-landing-recents {
+  width: min(880px, 94vw);
+}
+
+.k-os-landing-note {
+  margin: 0;
+  text-align: center;
+  color: var(--k-text-muted);
+  font-size: var(--k-text-sm);
+}
+
+.k-os-landing-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--k-space-3);
+}
+
+.k-os-landing-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 88px;
+  padding: var(--k-space-3);
+  border-radius: 14px;
+  text-decoration: none;
+  color: var(--k-text);
+  background: var(--k-os-glass);
+  border: 1px solid var(--k-os-glass-border);
+  backdrop-filter: blur(var(--k-os-blur));
+  -webkit-backdrop-filter: blur(var(--k-os-blur));
+  box-shadow: var(--k-os-elev);
+}
+
+.k-os-landing-card-title {
+  font-weight: var(--k-weight-medium);
+}
+
+.k-os-landing-card-when {
+  color: var(--k-text-muted);
+  font-size: var(--k-text-xs);
+}
+
+/* Workspace apps (Phase 4): glass panels without a second card primitive. */
+.k-os-app {
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-space-4);
+  max-width: 1100px;
+}
+
+.k-os-app .k-page-title {
+  letter-spacing: -0.02em;
+}
+
+.k-os-app .k-card,
+.k-os-app .k-ui-card {
+  background: var(--k-os-glass);
+  border: 1px solid var(--k-os-glass-border);
+  backdrop-filter: blur(var(--k-os-blur));
+  -webkit-backdrop-filter: blur(var(--k-os-blur));
+  border-radius: var(--k-os-radius);
+  box-shadow: var(--k-os-elev);
+}
+
+.k-os-app .k-ui-card__head,
+.k-os-app .k-ui-card__foot {
+  background: transparent;
+}
+
+.k-os-app .k-ui-card__title {
+  text-transform: none;
+  letter-spacing: -0.02em;
+  font-size: var(--k-text-md);
+}
+
+.k-os-app .k-dash {
+  background: transparent;
+  padding: 0;
+}
+
+.k-os-app .k-input,
+.k-os-app .k-select,
+.k-os-app textarea {
+  border-radius: 12px;
+  background: var(--k-surface-raised);
+  border: 1px solid var(--k-os-glass-border);
+}
+
+.k-os-app-item {
+  padding: var(--k-space-3);
+  border-radius: 14px;
+  background: var(--k-surface-raised);
+  border: 1px solid var(--k-os-glass-border);
+}
+
+.k-os-dropzone {
+  border: 2px dashed var(--k-os-glass-border);
+  border-radius: var(--k-os-radius);
+  padding: var(--k-space-5);
+  text-align: center;
+  margin: var(--k-space-3) 0;
+  background: var(--k-os-glass);
+}
+
+/* Agents apps (Phase 5): same glass wrap; canvas grammar stays k-wf-*. */
+.k-os-app .k-wf-layout {
+  border-color: var(--k-os-glass-border);
+  border-radius: 14px;
+  background: var(--k-surface-raised);
+}
+
+.k-os-app .k-wf-palette {
+  background: var(--k-os-glass);
+  border-right-color: var(--k-os-glass-border);
+}
+
+.k-os-app .k-wf-canvas {
+  background-color: var(--k-surface-raised);
+}
+
+.k-os-app .k-wf-config {
+  background: var(--k-os-glass);
+  border-left-color: var(--k-os-glass-border);
+}
+
+/* Admin apps (Phase 6): dense records, not workspace glass. */
+.k-os-stage--records {
+  padding-top: var(--k-space-2);
+}
+
+.k-os-admin {
+  max-width: 1280px;
+}
+
+.k-os-admin .k-page-title {
+  font-size: var(--k-text-xl);
+  letter-spacing: 0;
+  margin-bottom: var(--k-space-2);
+}
+
+.k-os-admin .k-card,
+.k-os-admin .k-card-sm {
+  background: var(--k-surface-raised);
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-lg);
+  box-shadow: var(--k-shadow-none);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.k-os-admin .k-table {
+  font-size: var(--k-text-md);
+}
+
+.k-os-admin .k-table th,
+.k-os-admin .k-table td {
+  padding: 5px 8px;
+}
+
+.k-os-admin .k-table th {
+  background: var(--k-surface-sunken);
+}
+
+.k-os-admin .k-input,
+.k-os-admin .k-select {
+  border-radius: var(--k-radius-md);
+  font-size: var(--k-text-sm);
+}
+
+/* ── Notification area (bell + panel) ────────────────────────────────────
+   Sits in .k-os-top-end beside the account button and borrows its glass
+   button and menu surfaces (.k-os-account-btn / .k-os-account-menu), so it
+   reads as part of the same chrome. Status is glyph + words + colour, never
+   colour alone (NF-7). */
+.k-os-notify-btn {
+  position: relative;
+}
+
+.k-os-notify-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--k-radius-pill);
+  background: var(--k-accent);
+  color: var(--k-accent-text);
+  font-size: 11px;
+  font-weight: var(--k-weight-semi);
+  line-height: 18px;
+  text-align: center;
+}
+
+.k-os-notify-activity {
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--k-info);
+  animation: k-os-notify-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes k-os-notify-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-os-notify-activity { animation: none; }
+}
+
+.k-os-notify-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.k-os-notify-panel {
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(520px, 70vh);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.k-os-notify-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--k-os-glass-border);
+  font-weight: var(--k-weight-semi);
+  font-size: var(--k-text-sm);
+  color: var(--k-text);
+}
+
+.k-os-notify-clear {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--k-text-muted);
+  font: inherit;
+  font-size: var(--k-text-xs);
+  font-weight: var(--k-weight-medium);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: var(--k-radius-sm);
+}
+
+.k-os-notify-clear:hover {
+  color: var(--k-text);
+  background: var(--k-surface-hover);
+}
+
+.k-os-notify-empty {
+  margin: 0;
+  padding: 16px 12px;
+  font-size: var(--k-text-sm);
+  color: var(--k-text-muted);
+}
+
+.k-os-notify-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  max-height: calc(min(520px, 70vh) - 42px);
+}
+
+.k-os-notify-item {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  gap: 8px;
+  align-items: start;
+  padding: 8px;
+  border-radius: 8px;
+  font-size: var(--k-text-sm);
+  color: var(--k-text);
+}
+
+.k-os-notify-item + .k-os-notify-item {
+  border-top: 1px solid var(--k-border-subtle);
+}
+
+.k-os-notify-glyph {
+  font-weight: var(--k-weight-bold);
+  line-height: 1.4;
+  text-align: center;
+}
+
+.k-os-notify-item--progress .k-os-notify-glyph { color: var(--k-info); }
+.k-os-notify-item--info .k-os-notify-glyph { color: var(--k-text-muted); }
+.k-os-notify-item--success .k-os-notify-glyph { color: var(--k-ok); }
+.k-os-notify-item--warning .k-os-notify-glyph { color: var(--k-warn); }
+.k-os-notify-item--error .k-os-notify-glyph { color: var(--k-danger); }
+
+.k-os-notify-meta {
+  font-size: var(--k-text-xs);
+  color: var(--k-text-muted);
+}
+
+.k-os-notify-title {
+  font-weight: var(--k-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.k-os-notify-detail {
+  color: var(--k-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.k-os-notify-bar {
+  height: 4px;
+  margin-top: 6px;
+  border-radius: var(--k-radius-pill);
+  background: var(--k-border-subtle);
+  overflow: hidden;
+}
+
+.k-os-notify-bar i {
+  display: block;
+  height: 100%;
+  background: var(--k-info);
+  transition: width var(--k-transition);
+}
+
+.k-os-notify-open {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: var(--k-text-xs);
+  font-weight: var(--k-weight-medium);
+  color: var(--k-accent);
+}
+
+.k-os-account-menu a.k-os-notify-open {
+  padding: 0;
+  background: transparent;
+}
+
+.k-os-notify-dismiss {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--k-text-muted);
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+  border-radius: var(--k-radius-sm);
+}
+
+.k-os-notify-dismiss:hover {
+  color: var(--k-text);
+  background: var(--k-surface-hover);
+}
+
+/* Documents: "Prepare on this workstation | Send directly" (Windows app only). */
+.k-upload-mode {
+  margin: var(--k-space-3) 0 0;
+}
+
+/* Demo polish (Tery's review, 2026-11-05): Faces, Prompts, Agents and
+   Workflows wore the earlier glass cards (large radius, drop shadow, blur)
+   while every admin and case screen uses flat cards. One look everywhere:
+   the same flat card as Documents and the admin screens. */
+.k-os-app .k-card,
+.k-os-app .k-ui-card {
+  background: var(--k-surface-raised);
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius-lg);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

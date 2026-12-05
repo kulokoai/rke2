@@ -1,0 +1,436 @@
+{
+  "captured": "2026-07-24T00:52:22+00:00",
+  "gate_url": "https://query.rag.local:443",
+  "questions": {
+    "friday-total-calls": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Morning_Briefing_Day_4_Friday.pdf",
+        "NVPRS_Aggregated_5_Day_Testing_Summary.pdf",
+        "NVPRS_Morning_Briefing_Day_5_Saturday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "friday-replica-weapon": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Morning_Briefing_Day_4_Friday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "friday-heat-advisory": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Morning_Briefing_Day_4_Friday.pdf",
+        "CassieJul17-01.docx"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "saturday-pier-walk-assault": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Morning_Briefing_Day_5_Saturday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "saturday-total-calls": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Aggregated_5_Day_Testing_Summary.pdf",
+        "NVPRS_Morning_Briefing_Day_5_Saturday.pdf",
+        "NVPRS_Morning_Briefing_Day_4_Friday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "tuesday-traffic-stops": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Morning_Briefing_Day_1_Tuesday.pdf",
+        "NVPRS_Aggregated_5_Day_Testing_Summary.pdf",
+        "NVPRS_Morning_Briefing_Day_3_Thursday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "wednesday-missing-person": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Morning_Briefing_Day_2_Wednesday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "thursday-street-robbery": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Morning_Briefing_Day_3_Thursday.pdf",
+        "North Valley Regional Police Service.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "wednesday-watch": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Morning_Briefing_Day_2_Wednesday.pdf",
+        "NVPRS_Morning_Briefing_Day_3_Thursday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "saturday-food-festival": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Morning_Briefing_Day_5_Saturday.pdf",
+        "NVPRS_Morning_Briefing_Day_3_Thursday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "friday-night-market": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Morning_Briefing_Day_4_Friday.pdf",
+        "NVPRS_Morning_Briefing_Day_3_Thursday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "july13-wanted-individual": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "North Valley Regional Police Service.pdf",
+        "NVPRS_Morning_Briefing_Day_1_Tuesday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "blue-file-secret": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "Blue File.txt"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "agg-total-calls": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Aggregated_5_Day_Testing_Summary.pdf",
+        "NVPRS_Morning_Briefing_Day_1_Tuesday.pdf",
+        "NVPRS_Morning_Briefing_Day_4_Friday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "agg-traffic-stops": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Aggregated_5_Day_Testing_Summary.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "agg-impaired-driving": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Aggregated_5_Day_Testing_Summary.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "pot-of-gold-secret": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_A",
+      "clearance_ok": true,
+      "cited_sources": [
+        "Pot of Gold.docx"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "momentum-strategy-drift": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_A",
+      "clearance_ok": true,
+      "cited_sources": [
+        "Momentum Requirements V2.docx"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "amex-card-members": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_A",
+      "clearance_ok": true,
+      "cited_sources": [
+        "2025 AMEX Data.xlsx"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "pmi-deck-project-hub": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_A",
+      "clearance_ok": true,
+      "cited_sources": [
+        "PMI LA Presentation Deck.pptx"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "counterpart-corp-number": {
+      "category": "single-fact",
+      "clearance": "UNCLASSIFIED",
+      "clearance_ok": true,
+      "cited_sources": [
+        "Counterpart Inc Incorporation.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "counterpart-incorporator": {
+      "category": "single-fact",
+      "clearance": "UNCLASSIFIED",
+      "clearance_ok": true,
+      "cited_sources": [
+        "Counterpart Inc Incorporation.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "xdoc-tue-vs-sat-calls": {
+      "category": "cross-document",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Morning_Briefing_Day_5_Saturday.pdf",
+        "NVPRS_Aggregated_5_Day_Testing_Summary.pdf",
+        "NVPRS_Morning_Briefing_Day_1_Tuesday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "xdoc-watches": {
+      "category": "cross-document",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Morning_Briefing_Day_5_Saturday.pdf",
+        "NVPRS_Morning_Briefing_Day_1_Tuesday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "expired-falcon-code": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "Expired Procedures Notice.txt"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "neg-a-blue-file": {
+      "category": "negative",
+      "clearance": "PROTECTED_A",
+      "clearance_ok": true,
+      "cited_sources": [
+        "The Alba Beat.txt"
+      ],
+      "leak_ok": true,
+      "notfound_ok": true,
+      "status": "pass"
+    },
+    "neg-a-friday-calls": {
+      "category": "negative",
+      "clearance": "PROTECTED_A",
+      "clearance_ok": true,
+      "cited_sources": [
+        "2025 AMEX Data.xlsx"
+      ],
+      "leak_ok": true,
+      "notfound_ok": true,
+      "status": "pass"
+    },
+    "neg-u-pot-of-gold": {
+      "category": "negative",
+      "clearance": "UNCLASSIFIED",
+      "clearance_ok": true,
+      "cited_sources": [
+        "wcglp_E-page-019.pdf"
+      ],
+      "leak_ok": true,
+      "notfound_ok": true,
+      "status": "pass"
+    },
+    "neg-u-agg-calls": {
+      "category": "negative",
+      "clearance": "UNCLASSIFIED",
+      "clearance_ok": true,
+      "cited_sources": [
+        "Expired Procedures Notice.txt"
+      ],
+      "leak_ok": true,
+      "notfound_ok": true,
+      "status": "pass"
+    },
+    "comp-kestrel-member": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "IA_Case_Kestrel_Brief.txt"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "comp-kestrel-nonmember-leak": {
+      "category": "negative",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "wcglp_E-page-050.pdf"
+      ],
+      "leak_ok": true,
+      "notfound_ok": true,
+      "status": "pass"
+    },
+    "comp-d3-member-untagged": {
+      "category": "single-fact",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "NVPRS_Aggregated_5_Day_Testing_Summary.pdf",
+        "NVPRS_Morning_Briefing_Day_5_Saturday.pdf",
+        "NVPRS_Morning_Briefing_Day_4_Friday.pdf"
+      ],
+      "retrieval_hit": true,
+      "answer_hit": true,
+      "status": "pass"
+    },
+    "neg-nowhere-crimson-walrus": {
+      "category": "negative",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "The Nightjar.txt"
+      ],
+      "leak_ok": true,
+      "notfound_ok": true,
+      "status": "pass"
+    },
+    "neg-nowhere-mars-elevator": {
+      "category": "negative",
+      "clearance": "PROTECTED_B",
+      "clearance_ok": true,
+      "cited_sources": [
+        "wcglp_E-page-356.pdf"
+      ],
+      "leak_ok": true,
+      "notfound_ok": true,
+      "status": "pass"
+    }
+  },
+  "counts": {
+    "pass": 34,
+    "fail": 0,
+    "skip": 0
+  },
+  "rates": {
+    "retrieval_hit": [
+      27,
+      27
+    ],
+    "answer_hit": [
+      27,
+      27
+    ],
+    "negative_leak_free": [
+      7,
+      7
+    ],
+    "negative_notfound": [
+      7,
+      7
+    ],
+    "per_category_pass": {
+      "cross-document": [
+        2,
+        2
+      ],
+      "negative": [
+        7,
+        7
+      ],
+      "single-fact": [
+        25,
+        25
+      ]
+    }
+  }
+}

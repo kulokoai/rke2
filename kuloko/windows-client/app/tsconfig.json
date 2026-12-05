@@ -1,0 +1,56 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "allowImportingTsExtensions": true,
+    "baseUrl": ".",
+    "typeRoots": [
+      "../../ui/node_modules/@types"
+    ],
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@/*": [
+        "../../ui/src/*"
+      ],
+      "react": [
+        "../../ui/node_modules/@types/react"
+      ],
+      "react/*": [
+        "../../ui/node_modules/@types/react/*"
+      ],
+      "react-dom": [
+        "../../ui/node_modules/@types/react-dom"
+      ],
+      "react-dom/*": [
+        "../../ui/node_modules/@types/react-dom/*"
+      ],
+      "next/link": [
+        "./src/shell/next/link.tsx"
+      ],
+      "next/navigation": [
+        "./src/shell/next/navigation.ts"
+      ],
+      "next/image": [
+        "./src/shell/next/image.tsx"
+      ]
+    }
+  },
+  "include": [
+    "src"
+  ]
+}

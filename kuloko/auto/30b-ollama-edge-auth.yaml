@@ -1,0 +1,49 @@
+###############################################
+# Published Ollama host. Every request is checked by kuloko-api before
+# Traefik forwards it to the Ollama Service. In-cluster callers keep using
+# http://ollama:11434 and do not present this key.
+#
+# The key is Kubernetes secret ollama-edge / api-key, injected as
+# KULOKO_OLLAMA_EDGE_API_KEY. It is not the gbox2_ developer-api key.
+# An empty or missing key makes this host refuse every request.
+###############################################
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: ollama-edge-auth
+  namespace: rag
+spec:
+  forwardAuth:
+    address: http://kuloko-api.rag.svc.cluster.local:8000/internal/ollama-edge-auth
+    trustForwardHeader: false
+    # Forward every request header. An allowlist of only "Authorization"
+    # drops the header OpenCode and other clients actually send (a different
+    # spelling, or x-api-key). The auth route still reads only the key.
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ollama-edge
+  namespace: rag
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: rag-ollama-edge-auth@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - ollama.rag.local
+      secretName: rag-tls
+  rules:
+    - host: ollama.rag.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ollama
+                port:
+                  number: 11434

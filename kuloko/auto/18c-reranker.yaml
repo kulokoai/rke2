@@ -1,0 +1,76 @@
+###############################################
+# reranker — CPU cross-encoder re-ranking sidecar used by kuloko-api retrieval.
+# Ported from compose/docker-compose.yml (reranker). Zero VRAM; model is baked
+# into the image at build time (no runtime egress). Retrieval fails open to the
+# RRF order if this service is disabled or down.
+#
+# Image reranker:latest is built from reranker/ and imported into k3s
+# containerd by auto/deploy.sh (imagePullPolicy: Never).
+###############################################
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reranker
+  namespace: rag
+  labels:
+    app: reranker
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: reranker
+  template:
+    metadata:
+      labels:
+        app: reranker
+    spec:
+      containers:
+        - name: reranker
+          image: reranker:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          env:
+            - name: RERANKER_MODEL
+              value: "Xenova/ms-marco-MiniLM-L-12-v2"
+            - name: RERANKER_THREADS
+              value: "8"
+            - name: RERANKER_BATCH_SIZE
+              value: "16"
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "1Gi"
+            limits:
+              # Measured peak ~1.1 GiB at batch 16 (60-doc rerank); 2g OOM-killed at batch 64.
+              memory: "3Gi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 5
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reranker
+  namespace: rag
+spec:
+  type: ClusterIP
+  selector:
+    app: reranker
+  ports:
+    - port: 8080
+      targetPort: 8080
