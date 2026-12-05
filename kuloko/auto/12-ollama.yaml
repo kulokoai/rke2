@@ -19,8 +19,10 @@ spec:
       labels:
         app: ollama
     spec:
+      # Only the GPU node (cxorke1). cxorke2 has no NVIDIA card.
+      nodeSelector:
+        kuloko.io/gpu: "true"
       # Required so the NVIDIA device plugin mounts /dev/nvidia* and CUDA libs.
-      # deploy.sh also sets containerd default_runtime_name=nvidia; this is explicit.
       runtimeClassName: nvidia
       containers:
         - name: ollama

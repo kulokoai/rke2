@@ -20,6 +20,9 @@ spec:
       labels:
         app: docling
     spec:
+      # Only the GPU node (cxorke1). cxorke2 has no NVIDIA card.
+      nodeSelector:
+        kuloko.io/gpu: "true"
       runtimeClassName: nvidia
       securityContext:
         runAsUser: 0

@@ -1,6 +1,6 @@
-# GPU troubleshooting (Ollama + Docling on k3s)
+# GPU troubleshooting (Ollama + Docling on RKE2 / k3s)
 
-Single-node k3s with one physical GPU (e.g. RTX PRO 4000 24GB). **Ollama**, **Docling**, and **OpenCV YuNet/SFace** (`opencv-face`) each request one **virtual** GPU via NVIDIA device-plugin **time-slicing** (`replicas: 3` in `deploy.sh`). Time-slicing does not divide VRAM. The face service uses one process and CUDA DNN inference; its GPU memory consumption must be measured alongside the existing workloads. The former ArcFace residency figure does not apply to SFace.
+Single-node (or GPU node) with one physical GPU (e.g. RTX 3060 / RTX PRO 4000). Host setup for RKE2 is **`docs/rke2install.md` § Nvidia support** (driver → toolkit → `nvidia-ctk` → RuntimeClass → device plugin). **Ollama**, **Docling**, and **OpenCV YuNet/SFace** (`opencv-face`) each request one **virtual** GPU via NVIDIA device-plugin **time-slicing** (`replicas: 3`). Time-slicing does not divide VRAM.
 
 The face image compiles OpenCV 4.12.0 with CUDA 12.8/cuDNN and `CUDA_ARCH_BIN="8.6;12.0"`: Ampere sm_86 (e.g. RTX 3060) and Blackwell sm_120 (e.g. RTX 5060 Ti / RTX PRO 4000 Blackwell) are included in the same image. PyPI OpenCV wheels are not CUDA builds and must not replace it. Startup requires a visible GPU and CUDA DNN target, then warms both networks before serving. `/healthcheck` reports `"backend":"cuda"`. Other compute capabilities require an intentional build-argument change and runtime verification; do not silently fall back to CPU. The build still needs GPU runtime validation on each supported target.
 
@@ -202,7 +202,7 @@ kubectl -n rag exec deploy/node-red -- wget -qO- http://docling:5001/health
 
 ## Common root causes
 
-1. **NVIDIA container runtime not used / unhealthy devices** — Pod admit fails with `no healthy devices present`, or no `/dev/nvidia*`. **Do not hand-write `config.toml.tmpl`.** Host setup is **`appliance/ubuntu.md` § Nvidia support** (driver → toolkit → restart k3s for auto-detect → device plugin → smoke pod). `deploy.sh` only verifies that and applies `auto/05`/`auto/06`. If a custom tmpl exists: `sudo mv /var/lib/rancher/k3s/agent/etc/containerd/config.toml.tmpl{,.bak.manual} && sudo systemctl restart k3s`, then finish ubuntu.md steps 4–5.
+1. **NVIDIA container runtime not used / unhealthy devices** — Pod admit fails with `no healthy devices present`, or no `/dev/nvidia*`. **Do not hand-write `config.toml.tmpl`.** On RKE2 follow **`docs/rke2install.md` § Nvidia support** (`nvidia-ctk` against `/var/lib/rancher/rke2/agent/etc/containerd/config.toml`, then restart `rke2-server` / `rke2-agent`). `deploy.sh` only verifies that and applies `auto/05`/`auto/06`. If a custom tmpl exists, move it aside and re-run `nvidia-ctk` + service restart.
 2. **GPU only in limits, not requests** — Some schedulers/plugins behave better with both set (manifests now set both).
 3. **Time-slicing ConfigMap not loaded** — Only one allocatable GPU; second workload Pending or mis-scheduled. Fix: `deploy.sh` patch on device-plugin `CONFIG_FILE` (see deploy logs).
 4. **Docling holds VRAM** — Normal; `/opt/app.py3` on host `nvidia-smi` is Docling. Ollama should still get its slice when runtime is correct.

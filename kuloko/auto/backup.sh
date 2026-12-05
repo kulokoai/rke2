@@ -21,8 +21,16 @@
 # when possible. For real disaster protection, rsync ${BACKUP_ROOT} offsite periodically.
 set -euo pipefail
 
-export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-PATH="/usr/local/bin:/usr/bin:/bin:${PATH}"
+PATH="/usr/local/bin:/var/lib/rancher/rke2/bin:/usr/bin:/bin:${PATH}"
+if [[ -z "${KUBECONFIG:-}" ]]; then
+  if [[ -r "${HOME}/.kube/config" ]]; then
+    export KUBECONFIG="${HOME}/.kube/config"
+  elif [[ -r /etc/rancher/rke2/rke2.yaml ]]; then
+    export KUBECONFIG=/etc/rancher/rke2/rke2.yaml
+  else
+    export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+  fi
+fi
 
 RAG_DATA_ROOT="${RAG_DATA_ROOT:-/mnt/data}"
 BACKUP_ROOT="${BACKUP_ROOT:-/mnt/backup}"

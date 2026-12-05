@@ -34,7 +34,11 @@ ensure_pre_ingest_ready() {
       if [[ -n "${REPO_ROOT:-}" && -f "${REPO_ROOT}/pre-ingest/Dockerfile" ]] && command -v docker &>/dev/null; then
         echo "  pre-ingest: rebuilding and importing image..."
         sudo docker build -t pre-ingest:latest "${REPO_ROOT}/pre-ingest/"
-        sudo docker save pre-ingest:latest | sudo k3s ctr images import -
+        if declare -F cluster_ctr_images_import >/dev/null 2>&1; then
+          sudo docker save pre-ingest:latest | cluster_ctr_images_import -
+        else
+          sudo docker save pre-ingest:latest | sudo k3s ctr -n k8s.io images import -
+        fi
       else
         echo "  pre-ingest: cannot rebuild (need docker + pre-ingest/Dockerfile)."
         return 1

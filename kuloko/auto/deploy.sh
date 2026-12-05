@@ -20,6 +20,8 @@ source "$SCRIPT_DIR/lib/verify-ingest-callbacks.sh"
 source "$SCRIPT_DIR/lib/ensure-pre-ingest.sh"
 # shellcheck source=lib/ensure-docling.sh
 source "$SCRIPT_DIR/lib/ensure-docling.sh"
+# shellcheck source=lib/cluster-runtime.sh
+source "$SCRIPT_DIR/lib/cluster-runtime.sh"
 # shellcheck source=lib/nvidia-gpu.sh
 source "$SCRIPT_DIR/lib/nvidia-gpu.sh"
 # shellcheck source=lib/ollama-models.sh
@@ -63,12 +65,21 @@ if [[ -f "$OFFLINE_LIB" ]]; then
 fi
 # OFFLINE=1 is an alias for OFFLINE_DEPLOY=1 (see infra/localrepo.md).
 [[ "${OFFLINE:-}" == "1" ]] && export OFFLINE_DEPLOY=1
+CLUSTER_KIND="$(cluster_runtime_kind)"
+export CLUSTER_RUNTIME_KIND="$CLUSTER_KIND"
 if [[ "${OFFLINE_DEPLOY:-}" == "1" ]]; then
-  echo "=== RAG Stack — k3s deploy (OFFLINE) ==="
+  echo "=== RAG Stack — ${CLUSTER_KIND} deploy (OFFLINE) ==="
   echo "  Mirror: ${RAG_MIRROR_ROOT:-$(offline_mirror_root 2>/dev/null || echo "<unset>")}"
 else
-  echo "=== RAG Stack — k3s deploy ==="
+  echo "=== RAG Stack — ${CLUSTER_KIND} deploy ==="
 fi
+
+export PATH="${PATH}:/var/lib/rancher/rke2/bin:/usr/local/bin"
+if ! ensure_cluster_kubeconfig; then
+  exit 1
+fi
+echo "  runtime=${CLUSTER_KIND}  KUBECONFIG=${KUBECONFIG}"
+ensure_rag_data_root_link
 
 ###############################################
 # Preflight: disk space for containerd/images
@@ -77,24 +88,28 @@ fi
 # with an actionable error if /var is too small.
 ###############################################
 
-K3S_CONTAINERD_DIR="/var/lib/rancher/k3s/agent/containerd"
+CLUSTER_CONTAINERD_DIR="$(cluster_containerd_dir)"
 MIN_FREE_GB="${MIN_FREE_GB:-15}"
-if [[ -d "$K3S_CONTAINERD_DIR" ]]; then
-  FREE_KB="$(df -Pk "$K3S_CONTAINERD_DIR" | awk 'NR==2 {print $4}')"
+if [[ -d "$CLUSTER_CONTAINERD_DIR" ]]; then
+  FREE_KB="$(df -Pk "$CLUSTER_CONTAINERD_DIR" | awk 'NR==2 {print $4}')"
   FREE_GB="$((FREE_KB / 1024 / 1024))"
   if (( FREE_GB < MIN_FREE_GB )); then
     echo "ERROR: Not enough free disk space for container images."
-    echo "  Path:        $K3S_CONTAINERD_DIR"
+    echo "  Path:        $CLUSTER_CONTAINERD_DIR"
     echo "  Free:        ${FREE_GB}GiB"
     echo "  Required:    >= ${MIN_FREE_GB}GiB (set MIN_FREE_GB env var to override)"
     echo ""
-    echo "Fix (production): increase the VM OS disk or move k3s/containerd data to a larger disk."
-    echo "This host often has extra space under /mnt (e.g. /mnt/data). Recommended approach:"
-    echo "  - Stop k3s"
-    echo "  - Move /var/lib/rancher to /mnt/rancher"
-    echo "  - Bind-mount /mnt/rancher to /var/lib/rancher via /etc/fstab"
+    echo "Fix (production): increase the VM OS disk or move rancher/containerd data to a larger disk."
+    echo "This host often has extra space under /mnt or /data. Recommended approach:"
+    echo "  - Stop rke2-server / rke2-agent (or k3s)"
+    echo "  - Move /var/lib/rancher to a large disk (e.g. /data/rancher)"
+    echo "  - Bind-mount it back to /var/lib/rancher via /etc/fstab"
     echo ""
-    echo "Temporary cleanup (may help short-term): sudo k3s crictl rmi --prune"
+    if [[ "$CLUSTER_KIND" == "rke2" ]]; then
+      echo "Temporary cleanup: sudo /var/lib/rancher/rke2/bin/crictl -r unix:///run/k3s/containerd/containerd.sock rmi --prune"
+    else
+      echo "Temporary cleanup: sudo k3s crictl rmi --prune"
+    fi
     exit 1
   fi
 fi
@@ -165,12 +180,12 @@ else
 fi
 unset _rag_new_dirs _rag_existing_dirs
 
-# ── 1b. Ensure k3s kubeconfig is readable ──
-K3S_KUBECONFIG="/etc/rancher/k3s/k3s.yaml"
-if [[ -f "$K3S_KUBECONFIG" ]] && ! [[ -r "$K3S_KUBECONFIG" ]]; then
-  echo "  Fixing k3s kubeconfig permissions ($K3S_KUBECONFIG)..."
-  sudo chmod 644 "$K3S_KUBECONFIG"
+# ── 1b. Traefik (required by Ingress manifests; installed on RKE2 if missing) ──
+echo "[1b/8] Ensuring Traefik IngressClass + CRDs..."
+if ! ensure_traefik_ingress "$SCRIPT_DIR"; then
+  exit 1
 fi
+
 # ── 2. Foundation: namespace, storage, secrets, configmaps ──
 echo "[2/8] Applying namespace, storage, secrets, configmaps..."
 kubectl apply -f "$SCRIPT_DIR/00-namespace.yaml"
@@ -420,7 +435,7 @@ if command -v docker &>/dev/null; then
 elif [[ -n "${RAG_UI_PREBUILT_TAR:-}" && -f "${RAG_UI_PREBUILT_TAR}" ]]; then
   echo "  WARNING: docker is not installed. Importing ${RAG_UI_PREBUILT_TAR}."
   echo "  That tar is not built from this checkout."
-  sudo k3s ctr images import "${RAG_UI_PREBUILT_TAR}"
+  cluster_ctr_images_import "${RAG_UI_PREBUILT_TAR}"
   echo "  Image ready: ragtiny-ui:latest"
 elif [[ "${OFFLINE_DEPLOY:-}" == "1" ]]; then
   echo "ERROR: docker is required to build ragtiny-ui from this checkout, and no UI tar is available."
@@ -464,8 +479,8 @@ if [[ "$_UI_BUILD" == "1" ]]; then
     --build-arg "NEXT_PUBLIC_CHAT_HISTORY_TOTAL_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_TOTAL_CHARS}" \
     -t ragtiny-ui:latest "$UI_DIR/"
   unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD
-  echo "  Importing image into k3s containerd..."
-  sudo docker save ragtiny-ui:latest | sudo k3s ctr images import -
+  echo "  Importing image into ${CLUSTER_KIND} containerd..."
+  sudo docker save ragtiny-ui:latest | cluster_ctr_images_import -
   echo "  Image ready: ragtiny-ui:latest"
   # Build cache grows by hundreds of MB per rebuild; unchecked it fills the
   # root disk until kubelet image GC evicts ragtiny-ui:latest (which cannot
@@ -588,11 +603,11 @@ else
 fi
 
 # ── 3. NVIDIA GPU support ──
-# Driver + toolkit + k3s auto-detect are host setup (appliance/ubuntu.md).
+# Driver + toolkit + containerd nvidia runtime are host setup (docs/rke2install.md).
 # deploy.sh only verifies that and applies RuntimeClass / device-plugin manifests.
 echo "[3/8] Verifying NVIDIA host setup and applying device plugin..."
 if ! configure_nvidia_for_k3s "$SCRIPT_DIR"; then
-  echo "ERROR: NVIDIA not ready — complete appliance/ubuntu.md § Nvidia support, then re-run."
+  echo "ERROR: NVIDIA not ready — complete docs/rke2install.md § Nvidia support, then re-run."
   exit 1
 fi
 
@@ -788,7 +803,7 @@ if ! kubectl -n rag rollout status deployment/rag-ui --timeout="${RAG_UI_ROLLOUT
   echo "  Container logs (previous crash):"
   kubectl -n rag logs deploy/rag-ui --previous --tail=80 2>/dev/null || true
   echo "  Common fixes:"
-  echo "    ErrImageNeverPull → UI docker build/import failed; re-run deploy from [2c/8] or: sudo docker save ragtiny-ui:latest | sudo k3s ctr images import -"
+  echo "    ErrImageNeverPull → UI docker build/import failed; re-run deploy from [2c/8] or: sudo docker save ragtiny-ui:latest | (cluster ctr images import -)"
   echo "    CrashLoopBackOff → check logs above (startup error, OOM)"
   echo "    Pending → PVC/hostPath issue on /mnt/data/cxo-ui"
   exit 1
@@ -1080,6 +1095,8 @@ fi
 unload_ollama_chat_for_ingest
 
 SERVER_IP=$(hostname -I | awk '{print $1}')
+# Floating keepalived VIP for *.rag.local (see docs/rke2install.md). Falls back to this node.
+INGRESS_HOST_IP="${INGRESS_VIP:-$SERVER_IP}"
 
 # Public URLs: explicit RAG_PUBLIC_DOMAIN=shairag.net, or infer from Ingress rag-external (auto/32-external-ingress.yaml).
 RAG_PUBLIC_DOMAIN="${RAG_PUBLIC_DOMAIN:-}"
@@ -1107,7 +1124,7 @@ if [[ -n "$RAG_PUBLIC_DOMAIN" ]]; then
   echo "  File share:              https://files.${RAG_PUBLIC_DOMAIN}/"
   echo ""
   echo "Internal-only (30-ingress *.rag.local — optional /etc/hosts for Qdrant, Docling, etc. Ollama requires the ollama-edge key):"
-  echo "  ${SERVER_IP}  query.rag.local files.rag.local nodered.rag.local qdrant.rag.local ollama.rag.local docling.rag.local"
+  echo "  ${INGRESS_HOST_IP}  query.rag.local files.rag.local nodered.rag.local qdrant.rag.local ollama.rag.local docling.rag.local"
   echo ""
 else
   echo "Traefik Ingress (local dev — add to /etc/hosts on each client):"
@@ -1119,7 +1136,10 @@ else
   echo "  Ollama:       https://ollama.rag.local  (requires the ollama-edge API key)"
   echo "  Docling:      https://docling.rag.local"
   echo ""
-  echo "  ${SERVER_IP}  query.rag.local files.rag.local nodered.rag.local qdrant.rag.local ollama.rag.local docling.rag.local"
+  echo "  ${INGRESS_HOST_IP}  query.rag.local files.rag.local nodered.rag.local qdrant.rag.local ollama.rag.local docling.rag.local"
+  if [[ -n "${INGRESS_VIP:-}" ]]; then
+    echo "  (INGRESS_VIP=${INGRESS_VIP} — keepalived floating front door; not a node IP)"
+  fi
   echo ""
   echo "Internet deploy: apply auto/32-external-ingress.yaml (and TLS issuer), or set RAG_PUBLIC_DOMAIN=your.domain at deploy time."
   echo ""

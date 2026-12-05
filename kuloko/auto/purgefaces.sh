@@ -19,14 +19,24 @@
 #   RAG_DATA_ROOT   default /mnt/data
 set -euo pipefail
 
-export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-PATH="/usr/local/bin:/usr/bin:/bin:${PATH}"
+PATH="/usr/local/bin:/var/lib/rancher/rke2/bin:/usr/bin:/bin:${PATH}"
+if [[ -z "${KUBECONFIG:-}" ]]; then
+  if [[ -r "${HOME}/.kube/config" ]]; then
+    export KUBECONFIG="${HOME}/.kube/config"
+  elif [[ -r /etc/rancher/rke2/rke2.yaml ]]; then
+    export KUBECONFIG=/etc/rancher/rke2/rke2.yaml
+  else
+    export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+  fi
+fi
 
 if ! command -v kubectl >/dev/null 2>&1; then
-  if command -v k3s >/dev/null 2>&1; then
+  if [[ -x /var/lib/rancher/rke2/bin/kubectl ]]; then
+    kubectl() { /var/lib/rancher/rke2/bin/kubectl "$@"; }
+  elif command -v k3s >/dev/null 2>&1; then
     kubectl() { k3s kubectl "$@"; }
   else
-    echo "ERROR: kubectl not found (looked for kubectl and k3s)."
+    echo "ERROR: kubectl not found (looked for kubectl, RKE2 bin, and k3s)."
     exit 1
   fi
 fi

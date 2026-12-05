@@ -1,10 +1,14 @@
-# RAG Stack — k3s Deployment
+# RAG Stack — RKE2 / k3s Deployment
 
-Deploy the full stack with:
+Idempotent full-stack deploy (and upgrades) for the Kuloko RAG appliance. Targets **RKE2** (see `docs/rke2install.md` in the parent repo) and remains compatible with legacy **k3s**.
+
+Deploy / update with:
 
 ```bash
 bash auto/deploy.sh
 ```
+
+On RKE2, `deploy.sh` installs Traefik (app Ingress + Middleware CRDs) and removes the default `rke2-ingress-nginx` if it would conflict on :80/:443. Image import uses RKE2’s `ctr` against `/run/k3s/containerd/containerd.sock`. If the lab data disk is mounted at `/data`, deploy links `/mnt/data` → `/data` so checked-in PV hostPaths keep working.
 
 To tune Node-RED ingest queue dedupe (skip duplicate queue events for the same file path within a TTL window):
 

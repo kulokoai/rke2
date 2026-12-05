@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # NVIDIA checks for deploy.sh — does NOT install drivers or the container toolkit.
-# Host GPU setup is appliance/ubuntu.md ("Nvidia support"). This only:
+# Host GPU setup is docs/rke2install.md (RKE2) or the legacy k3s appliance docs.
+# This only:
 #   - verifies nvidia-smi + nvidia-container-runtime already exist
 #   - applies RuntimeClass + device plugin manifests
 #   - refuses to continue if the node has no allocatable GPUs
@@ -21,43 +22,123 @@ _nvidia_prune_admission_errors() {
   printf '%s\n' "$names" | xargs -r kubectl -n rag delete pod --wait=false --force --grace-period=0
 }
 
+_nvidia_host_setup_hint() {
+  case "$(cluster_runtime_kind 2>/dev/null || echo unknown)" in
+    rke2) echo "  Complete docs/rke2install.md § Nvidia support, then re-run ./auto/deploy.sh" ;;
+    *)    echo "  Complete host NVIDIA setup (driver → toolkit → containerd nvidia runtime), then re-run ./auto/deploy.sh" ;;
+  esac
+}
+
 # Call from deploy.sh [3/8]. Requires SCRIPT_DIR / script_dir arg.
+# Name kept for callers; works on RKE2 and k3s.
 configure_nvidia_for_k3s() {
   local script_dir="${1:-${SCRIPT_DIR:-}}"
+  local kind
+  kind="$(cluster_runtime_kind 2>/dev/null || echo unknown)"
 
-  echo "  [nvidia] Checking host prerequisites (install is NOT done here — see appliance/ubuntu.md)..."
+  echo "  [nvidia] Checking host prerequisites (install is NOT done here)..."
   if ! command -v nvidia-smi >/dev/null 2>&1 || ! nvidia-smi >/dev/null 2>&1; then
     echo "ERROR: host NVIDIA driver not ready (nvidia-smi failed)."
-    echo "  Complete appliance/ubuntu.md § Nvidia support steps 1–5, then re-run ./auto/deploy.sh"
+    _nvidia_host_setup_hint
     return 1
   fi
   if [[ ! -x /usr/bin/nvidia-container-runtime ]]; then
     echo "ERROR: nvidia-container-runtime not found."
-    echo "  Complete appliance/ubuntu.md § Nvidia support step 2–3, then re-run ./auto/deploy.sh"
+    _nvidia_host_setup_hint
     return 1
   fi
-  if [[ -f /var/lib/rancher/k3s/agent/etc/containerd/config.toml.tmpl ]]; then
-    echo "ERROR: custom containerd config.toml.tmpl present — k3s will not auto-detect cleanly."
-    echo "  Per appliance/ubuntu.md: move it aside, restart k3s, then re-run deploy:"
-    echo "    sudo mv /var/lib/rancher/k3s/agent/etc/containerd/config.toml.tmpl{,.bak.manual}"
-    echo "    sudo systemctl restart k3s"
+
+  # k3s auto-injects nvidia when no custom tmpl exists. RKE2 uses nvidia-ctk
+  # against its containerd config (see rke2install.md) — a leftover tmpl is
+  # still a footgun on either distro.
+  local tmpl=""
+  case "$kind" in
+    rke2) tmpl="/var/lib/rancher/rke2/agent/etc/containerd/config.toml.tmpl" ;;
+    k3s)  tmpl="/var/lib/rancher/k3s/agent/etc/containerd/config.toml.tmpl" ;;
+  esac
+  if [[ -n "$tmpl" && -f "$tmpl" ]]; then
+    echo "ERROR: custom containerd config.toml.tmpl present at $tmpl"
+    echo "  Move it aside, re-apply the nvidia runtime (RKE2: nvidia-ctk; k3s: restart for auto-detect), then re-run deploy:"
+    echo "    sudo mv ${tmpl}{,.bak.manual}"
+    if [[ "$kind" == "rke2" ]]; then
+      echo "    sudo nvidia-ctk runtime configure --runtime=containerd --config=/var/lib/rancher/rke2/agent/etc/containerd/config.toml"
+      echo "    sudo systemctl restart rke2-server   # or rke2-agent on workers"
+    else
+      echo "    sudo systemctl restart k3s"
+    fi
     return 1
+  fi
+
+  # Label GPU hosts so DaemonSets/Deployments with nodeSelector kuloko.io/gpu=true
+  # only land where a card exists (cxorke1 yes, cxorke2 no). Prefer an explicit
+  # NVIDIA_GPU_NODE hostname when set; otherwise label every node that already
+  # advertises allocatable nvidia.com/gpu, else fall back to this host's name
+  # when nvidia-smi works here (typical single-GPU appliance deploy node).
+  echo "  [nvidia] Labeling GPU node(s) kuloko.io/gpu=true..."
+  local labeled=0
+  local node name alloc
+  if [[ -n "${NVIDIA_GPU_NODE:-}" ]]; then
+    kubectl label node "${NVIDIA_GPU_NODE}" kuloko.io/gpu=true --overwrite
+    labeled=1
+    echo "  Labeled ${NVIDIA_GPU_NODE} (NVIDIA_GPU_NODE)."
+  else
+    while IFS= read -r node; do
+      [[ -z "$node" ]] && continue
+      name="$(kubectl get node "$node" -o jsonpath='{.metadata.name}')"
+      alloc="$(kubectl get node "$node" -o jsonpath='{.status.allocatable.nvidia\.com/gpu}' 2>/dev/null || true)"
+      if [[ -n "$alloc" && "$alloc" != "0" ]]; then
+        kubectl label node "$name" kuloko.io/gpu=true --overwrite
+        labeled=1
+        echo "  Labeled ${name} (allocatable nvidia.com/gpu=${alloc})."
+      else
+        kubectl label node "$name" kuloko.io/gpu- --overwrite 2>/dev/null || true
+      fi
+    done < <(kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')
+  fi
+  if [[ "$labeled" -eq 0 ]]; then
+    local here
+    here="$(hostname -s 2>/dev/null || hostname)"
+    if kubectl get node "$here" &>/dev/null && nvidia-smi >/dev/null 2>&1; then
+      kubectl label node "$here" kuloko.io/gpu=true --overwrite
+      labeled=1
+      echo "  Labeled ${here} (deploy host has nvidia-smi; device plugin will register GPUs next)."
+    fi
+  fi
+  if [[ "$labeled" -eq 0 ]]; then
+    echo "ERROR: no GPU node labeled. Set NVIDIA_GPU_NODE=cxorke1 or ensure nvidia-smi works on the deploy host."
+    return 1
+  fi
+  # Clear the label on nodes that must not run GPU pods (explicit denylist).
+  if [[ -n "${NVIDIA_GPU_EXCLUDE_NODES:-}" ]]; then
+    local ex
+    for ex in ${NVIDIA_GPU_EXCLUDE_NODES}; do
+      kubectl label node "$ex" kuloko.io/gpu- --overwrite 2>/dev/null || true
+      echo "  Cleared kuloko.io/gpu on ${ex} (NVIDIA_GPU_EXCLUDE_NODES)."
+    done
   fi
 
   echo "  [nvidia] Applying RuntimeClass + device plugin..."
   kubectl apply -f "${script_dir}/05-nvidia-runtimeclass.yaml"
   kubectl apply -f "${script_dir}/06-nvidia-device-plugin.yaml"
+  # Device plugin must use the nvidia runtime (DaemonSet sets runtimeClassName).
+  kubectl -n kube-system patch ds nvidia-device-plugin-daemonset \
+    --type=merge -p '{"spec":{"template":{"spec":{"runtimeClassName":"nvidia","nodeSelector":{"kuloko.io/gpu":"true"}}}}}' \
+    2>/dev/null || true
   kubectl -n kube-system rollout status daemonset/nvidia-device-plugin-daemonset --timeout=300s
 
-  # Kubelet often lags tens of seconds after the plugin registers before
-  # allocatable.nvidia.com/gpu flips from 0 → N. A single immediate read
-  # false-fails a healthy box (seen on cxolab2).
-  local gpu_alloc="" waited=0
+  # Sum allocatable GPUs across labeled nodes (kubelet can lag after plugin start).
+  local gpu_alloc="" waited=0 total=0
   local wait_sec="${NVIDIA_ALLOC_WAIT_SEC:-120}"
-  echo "  Waiting up to ${wait_sec}s for node allocatable nvidia.com/gpu > 0..."
+  echo "  Waiting up to ${wait_sec}s for allocatable nvidia.com/gpu > 0 on a labeled node..."
   while [[ $waited -le $wait_sec ]]; do
-    gpu_alloc="$(kubectl get nodes -o jsonpath='{.items[0].status.allocatable.nvidia\.com/gpu}' 2>/dev/null || true)"
-    echo "  Node allocatable nvidia.com/gpu: ${gpu_alloc:-<none>} (${waited}s)"
+    total=0
+    while IFS= read -r node; do
+      [[ -z "$node" ]] && continue
+      alloc="$(kubectl get node "$node" -o jsonpath='{.status.allocatable.nvidia\.com/gpu}' 2>/dev/null || true)"
+      [[ -n "$alloc" && "$alloc" != "0" ]] && total=$((total + alloc))
+    done < <(kubectl get nodes -l kuloko.io/gpu=true -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')
+    gpu_alloc="$total"
+    echo "  Labeled-node allocatable nvidia.com/gpu sum: ${gpu_alloc:-0} (${waited}s)"
     if [[ -n "$gpu_alloc" && "$gpu_alloc" != "0" ]]; then
       break
     fi
@@ -66,8 +147,9 @@ configure_nvidia_for_k3s() {
   done
 
   if [[ -z "$gpu_alloc" || "$gpu_alloc" == "0" ]]; then
-    echo "ERROR: Node still has nvidia.com/gpu=0 after ${wait_sec}s."
-    echo "  Finish appliance/ubuntu.md § Nvidia support (esp. steps 3–5), then re-run deploy."
+    echo "ERROR: labeled GPU node(s) still have nvidia.com/gpu=0 after ${wait_sec}s."
+    _nvidia_host_setup_hint
+    kubectl get nodes -L kuloko.io/gpu -o wide || true
     kubectl -n kube-system logs -l name=nvidia-device-plugin-ds --tail=40 || true
     return 1
   fi
@@ -77,12 +159,18 @@ configure_nvidia_for_k3s() {
     kubectl -n kube-system rollout status daemonset/nvidia-device-plugin-daemonset --timeout=300s
     waited=0
     while [[ $waited -le 60 ]]; do
-      gpu_alloc="$(kubectl get nodes -o jsonpath='{.items[0].status.allocatable.nvidia\.com/gpu}' 2>/dev/null || true)"
+      total=0
+      while IFS= read -r node; do
+        [[ -z "$node" ]] && continue
+        alloc="$(kubectl get node "$node" -o jsonpath='{.status.allocatable.nvidia\.com/gpu}' 2>/dev/null || true)"
+        [[ -n "$alloc" && "$alloc" != "0" ]] && total=$((total + alloc))
+      done < <(kubectl get nodes -l kuloko.io/gpu=true -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')
+      gpu_alloc="$total"
       [[ -n "$gpu_alloc" && "$gpu_alloc" != "0" && "$gpu_alloc" -ge 3 ]] && break
       sleep 5
       waited=$((waited + 5))
     done
-    echo "  Node allocatable nvidia.com/gpu: ${gpu_alloc:-<none>}"
+    echo "  Labeled-node allocatable nvidia.com/gpu sum: ${gpu_alloc:-0}"
   fi
   if [[ -z "$gpu_alloc" || "$gpu_alloc" == "0" ]]; then
     echo "ERROR: nvidia.com/gpu still 0 after device-plugin restart."

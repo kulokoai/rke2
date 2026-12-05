@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# kuloko-api control plane on k3s (sourced by auto/deploy.sh).
+# kuloko-api control plane on RKE2/k3s (sourced by auto/deploy.sh).
 #
 # kuloko-api = FastAPI auth / RBAC / audit / query+ingest gateway. The kuloko UI
 # logs in through it (POST /api/auth/login); without it every login 404s.
 # Everything here is idempotent: safe to re-run on a fresh box or a live stack.
 #
 # Requires (set by deploy.sh before sourcing/calling): REPO_ROOT, SCRIPT_DIR,
-# kubectl, openssl, and build_import_k3s_image (lib/k3s-local-image.sh).
+# kubectl, openssl, and build_import_k3s_image (lib/k3s-local-image.sh via cluster-runtime).
 #
 # Optional site overrides (auto/custom.conf or env):
 #   KULOKO_ADMIN_USERNAME   first admin account name            (default: admin)
@@ -117,7 +117,7 @@ kuloko_ensure_secrets() {
   echo "  ${KULOKO_SECRET} ready."
 }
 
-# Build + import kuloko-api (and reranker) images into k3s containerd.
+# Build + import kuloko-api (and reranker) images into cluster containerd.
 kuloko_build_images() {
   echo "[2c-d/8] Building control-plane images (kuloko-api:latest, reranker:latest)..."
   if [[ ! -f "$REPO_ROOT/backend/Dockerfile" ]] && [[ -z "${KULOKO_API_PREBUILT_TAR:-}" ]]; then
@@ -415,7 +415,7 @@ kuloko_backfill_document_name() {
   echo "  Stamping document_name on existing document chunks (WP-AC1)..."
   if ! _kuloko_exec_retry kuloko-api "" python -m kuloko_api.backfill_document_name; then
     echo "  WARNING: document_name backfill failed. Re-run:"
-    echo "    sudo k3s kubectl -n $KULOKO_NS exec deploy/kuloko-api -- python -m kuloko_api.backfill_document_name"
+    echo "    kubectl -n $KULOKO_NS exec deploy/kuloko-api -- python -m kuloko_api.backfill_document_name"
   fi
 }
 

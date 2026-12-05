@@ -1,0 +1,54 @@
+# Traefik for RKE2 (k3s ships Traefik; RKE2 ships ingress-nginx instead).
+# Kuloko Ingress objects use ingressClassName: traefik plus traefik.io CRDs
+# (Middleware, ServersTransport). Applied by ensure_traefik_ingress on RKE2.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  repo: https://traefik.github.io/charts
+  chart: traefik
+  # Pin a recent chart line; bump when validating a new Traefik major.
+  version: 34.4.1
+  targetNamespace: kube-system
+  createNamespace: false
+  valuesContent: |-
+    deployment:
+      kind: DaemonSet
+      replicas: null
+    service:
+      enabled: false
+    hostNetwork: true
+    updateStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 1
+    ports:
+      web:
+        port: 80
+        hostPort: 80
+        expose:
+          default: true
+      websecure:
+        port: 443
+        hostPort: 443
+        expose:
+          default: true
+        tls:
+          enabled: true
+    ingressClass:
+      enabled: true
+      isDefaultClass: true
+      name: traefik
+    providers:
+      kubernetesIngress:
+        enabled: true
+        publishedService:
+          enabled: false
+      kubernetesCRD:
+        enabled: true
+        allowCrossNamespace: false
+    logs:
+      general:
+        level: INFO

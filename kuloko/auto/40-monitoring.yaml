@@ -341,6 +341,9 @@ spec:
       labels:
         app: dcgm-exporter
     spec:
+      # Only the GPU node (cxorke1). cxorke2 has no NVIDIA card.
+      nodeSelector:
+        kuloko.io/gpu: "true"
       hostPID: true
       runtimeClassName: nvidia
       containers:

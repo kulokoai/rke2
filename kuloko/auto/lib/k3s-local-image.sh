@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Build local Docker images and import into k3s containerd (imagePullPolicy: Never).
+# Build local Docker images and import into cluster containerd (imagePullPolicy: Never).
+# Works on RKE2 and k3s via cluster-runtime.sh (cluster_ctr*).
+# Function names keep the historical k3s_* / build_import_k3s_* prefixes for callers.
 
 k3s_local_image_exists() {
   local tag="$1"
-  # Read the whole list before matching. grep -q in a pipe exits early, k3s
-  # ctr then dies with SIGPIPE, and deploy.sh's pipefail reports the image
+  # Read the whole list before matching. grep -q in a pipe exits early, ctr
+  # then dies with SIGPIPE, and deploy.sh's pipefail reports the image
   # missing even when the line is present.
   local listed
-  listed="$(sudo k3s ctr images ls -q 2>/dev/null || true)"
+  listed="$(cluster_ctr_images_ls_q)"
   grep -qF -- "$tag" <<<"$listed"
 }
 
@@ -48,6 +50,8 @@ build_import_k3s_image() {
   local tar_if_build_fails="${5:-0}"
   local dockerfile="${6:-$context_dir/Dockerfile}"
   local image_name="${image_tag%%:*}"
+  local runtime_label
+  runtime_label="$(cluster_runtime_kind)"
 
   if [[ -f "$dockerfile" && -x "$(command -v docker || true)" ]]; then
     ensure_docker_base_images "$dockerfile"
@@ -59,20 +63,20 @@ build_import_k3s_image() {
       echo "  ERROR: docker build failed for $image_tag ($context_dir)."
       if [[ "$tar_if_build_fails" == "1" && -n "$prebuilt_tar" && -f "$prebuilt_tar" ]]; then
         echo "  WARNING: importing ${prebuilt_tar} because the build failed. It is not this checkout."
-        sudo k3s ctr images import "$prebuilt_tar"
+        cluster_ctr_images_import "$prebuilt_tar"
         echo "  Image ready: $image_tag"
         return 0
       fi
       return 1
     fi
-    echo "  Importing $image_name into k3s containerd..."
-    if ! sudo docker save "$image_tag" | sudo k3s ctr images import -; then
-      echo "  ERROR: failed to import $image_tag into k3s containerd."
+    echo "  Importing $image_name into ${runtime_label} containerd..."
+    if ! sudo docker save "$image_tag" | cluster_ctr_images_import -; then
+      echo "  ERROR: failed to import $image_tag into ${runtime_label} containerd."
       return 1
     fi
     if ! k3s_local_image_exists "$image_tag"; then
-      echo "  ERROR: $image_tag is not in k3s containerd after import."
-      sudo k3s ctr images ls -q 2>/dev/null | grep -F "$image_name" || true
+      echo "  ERROR: $image_tag is not in ${runtime_label} containerd after import."
+      cluster_ctr_images_ls_q | grep -F "$image_name" || true
       return 1
     fi
     echo "  Image ready: $image_tag"
@@ -82,7 +86,7 @@ build_import_k3s_image() {
   if [[ -f "$dockerfile" ]]; then
     if [[ -n "$prebuilt_tar" && -f "$prebuilt_tar" ]]; then
       echo "  WARNING: docker is not installed. Importing ${prebuilt_tar} instead of building ${image_tag} from ${context_dir}."
-      sudo k3s ctr images import "$prebuilt_tar"
+      cluster_ctr_images_import "$prebuilt_tar"
       echo "  Image ready: $image_tag"
       return 0
     fi
@@ -96,13 +100,13 @@ build_import_k3s_image() {
 
   if [[ -n "$prebuilt_tar" && -f "$prebuilt_tar" ]]; then
     echo "  Dockerfile missing; using pre-built image: $prebuilt_tar"
-    sudo k3s ctr images import "$prebuilt_tar"
+    cluster_ctr_images_import "$prebuilt_tar"
     echo "  Image ready: $image_tag"
     return 0
   fi
 
   if k3s_local_image_exists "$image_tag"; then
-    echo "  WARNING: $dockerfile missing — reusing existing $image_tag in k3s."
+    echo "  WARNING: $dockerfile missing — reusing existing $image_tag in ${runtime_label}."
     return 0
   fi
 
@@ -116,7 +120,7 @@ build_import_k3s_image() {
     return 1
   fi
 
-  echo "  WARNING: $dockerfile missing — $image_tag not in k3s; skipping."
+  echo "  WARNING: $dockerfile missing — $image_tag not in ${runtime_label}; skipping."
   return 0
 }
 

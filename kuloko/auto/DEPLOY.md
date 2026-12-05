@@ -198,8 +198,8 @@ document the chunk belongs to (the parent PDF for a split page).
   speed-up misses unstamped pages until it is re-run:
 
   ```bash
-  sudo k3s kubectl -n rag exec deploy/kuloko-api -- python -m kuloko_api.backfill_document_name --dry-run
-  sudo k3s kubectl -n rag exec deploy/kuloko-api -- python -m kuloko_api.backfill_document_name
+  kubectl -n rag exec deploy/kuloko-api -- python -m kuloko_api.backfill_document_name --dry-run
+  kubectl -n rag exec deploy/kuloko-api -- python -m kuloko_api.backfill_document_name
   ```
 - **Indexes:** keyword payload indexes on `document_name` and `source` (document
   collections) and `source` (face collections), created by the Qdrant init jobs.

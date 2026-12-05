@@ -45,6 +45,10 @@ spec:
       annotations:
         kuloko.io/device-plugin-config: timeslice-3-privileged
     spec:
+      # Only GPU hosts (labeled by deploy.sh / configure_nvidia_for_k3s).
+      # cxorke2 has no NVIDIA card — do not schedule the plugin there.
+      nodeSelector:
+        kuloko.io/gpu: "true"
       runtimeClassName: nvidia
       tolerations:
         - key: nvidia.com/gpu

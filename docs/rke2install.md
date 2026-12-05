@@ -8,10 +8,13 @@ Follow the sections IN ORDER. Each section assumes the previous ones are done. S
 - Server 1: `cxorke1` — `192.168.50.101` (Proxmox VM ID `101`; first control-plane + etcd; GPU)
 - Server 2: `cxorke2` — `192.168.50.102` (second control-plane + etcd, for HA)
 - Server 3: `cxorke3` — `192.168.50.103` (third control-plane + etcd, for HA quorum)
+- Ingress VIP: `192.168.50.110` (keepalived floating IP for `*.rag.local` HTTPS — not a node)
 - LAN gateway: `192.168.50.1` (router; **not** a cluster node)
 - GPU on `cxoprox` → `cxorke1`: ZOTAC GeForce RTX 3060 at PCI `01:00` (`10de:2503` + audio `10de:228e`)
 
 Control-plane HA needs an **odd** number of RKE2 **server** nodes (three). Two servers alone cannot keep etcd quorum if one dies. Agents (workers) do not provide failover of the API/etcd.
+
+Browsers never use a raw node IP for the app. Workstations resolve `query.rag.local` (self-signed hostname cert) to the **ingress VIP** `192.168.50.110`; Traefik on whichever node holds the VIP routes to in-cluster Services. kubectl / RKE2 join still use node IPs (`.101` / `.102` / `.103`).
 
 1. Proxmox host VFIO + guest VM shape (GPU passthrough) — do this **before** Ubuntu if building new; required before guest NVIDIA drivers.
 2. Install Ubuntu Server (with LUKS encryption enabled).
@@ -27,7 +30,8 @@ Control-plane HA needs an **odd** number of RKE2 **server** nodes (three). Two s
 12. NVIDIA driver, container toolkit, RuntimeClass, device plugin, and GPU smoke test.
 13. Final post-install verification (single node).
 14. Join second and third **server** nodes (control-plane HA) (optional).
-15. Join additional **agent** (worker) nodes (optional).
+15. Ingress VIP (keepalived) so `*.rag.local` fails over between servers.
+16. Join additional **agent** (worker) nodes (optional).
 
 ## Proxmox NVIDIA GPU passthrough
 Skip this entire section only if the node is bare metal.
@@ -224,6 +228,7 @@ for src in $CLUSTER; do
   sudo ufw allow from "$src" to any port 9099 proto tcp comment "canal-health from cluster"
   sudo ufw allow from "$src" to any port 2379 proto tcp comment "etcd-client from cluster"
   sudo ufw allow from "$src" to any port 2380 proto tcp comment "etcd-peer from cluster"
+  sudo ufw allow from "$src" proto 112 comment "keepalived-vrrp from cluster"
 done
 ```
 
@@ -235,7 +240,7 @@ sudo ufw allow from "$LAB" to any port 6443 proto tcp comment "kubectl from lab"
 ```
 
 ### Ingress from the lab LAN only (TLS only)
-Only HTTPS Ingress is exposed on the host. Do **not** open port `80`. Postgres, Node-RED, and other apps stay inside the cluster (ClusterIP / TLS Ingress) — do **not** open NodePorts `30432` or `1880` on UFW.
+Only HTTPS Ingress is exposed on the host (node IPs and the floating VIP `192.168.50.110`). Do **not** open port `80`. Postgres, Node-RED, and other apps stay inside the cluster (ClusterIP / TLS Ingress) — do **not** open NodePorts `30432` or `1880` on UFW.
 ```
 sudo ufw allow from "$LAB" to any port 443 proto tcp comment "ingress-https from lab"
 ```
@@ -616,14 +621,15 @@ sudo cat /var/lib/rancher/rke2/server/node-token
 ```
 
 ## Generate a self-signed cert
-Add local DNS entries on the server so `*.rag.local` names resolve:
+Add local DNS / hosts entries so `*.rag.local` names resolve to the **ingress VIP** (not a node IP). Until keepalived is up (section **Ingress VIP**), you may temporarily use `192.168.50.101` for on-box tests; switch every client and server hosts file to `.110` after the VIP is live.
 ```
 sudo vim /etc/hosts
 ```
-Append:
+Append (workstations use the same line):
 ```
-192.168.50.101  query.rag.local qdrant.rag.local ollama.rag.local docling.rag.local files.rag.local nodered.rag.local
+192.168.50.110  query.rag.local qdrant.rag.local ollama.rag.local docling.rag.local files.rag.local nodered.rag.local
 ```
+The TLS cert is hostname-based (`query.rag.local`, etc.) — same as k3s. Browsers must use the name, not `https://192.168.50.110` or a node IP.
 ### Create a TLS secret
 Generate the cert/key with all SANs in `~/certs/`, create the namespace, then load the secret. Keep these files — they're also the trust root you'll import into client browsers / curl.
 ```
@@ -832,7 +838,17 @@ echo '== gpu capacity ==';             kubectl get nodes -o jsonpath='{.items[0]
 echo '== rag namespace + tls ==';      kubectl -n rag get secret rag-tls
 echo '== join token present ==';       sudo test -f /var/lib/rancher/rke2/server/node-token && echo OK || echo MISSING
 ```
-Expected results in order: hostname `cxorke1`; no `swap` lines and `swapon --show` empty; `192.168.50.101/24` on the wired interface; `/data` mounted; `nvidia-smi` prints the GPU; `nvidia-container-runtime` resolves to `/usr/bin/nvidia-container-runtime`; rke2-server `active`; node `Ready`; `nvidia` RuntimeClass present; device-plugin DS `1/1 READY` with `runtimeClassName=nvidia`; GPU capacity prints `1`; `rag-tls` secret of type `kubernetes.io/tls` exists; join token file present. Any missing line means the build is incomplete — jump back to the corresponding section. Once everything passes, continue with **Control-plane HA** (second + third servers) and/or optional agents, then deploy workloads into `rag`.
+Expected results in order: hostname `cxorke1`; no `swap` lines and `swapon --show` empty; `192.168.50.101/24` on the wired interface; `/data` mounted; `nvidia-smi` prints the GPU; `nvidia-container-runtime` resolves to `/usr/bin/nvidia-container-runtime`; rke2-server `active`; node `Ready`; `nvidia` RuntimeClass present; device-plugin DS `1/1 READY` with `runtimeClassName=nvidia`; GPU capacity prints `1`; `rag-tls` secret of type `kubernetes.io/tls` exists; join token file present. Any missing line means the build is incomplete — jump back to the corresponding section. Once everything passes, continue with **Control-plane HA** (second + third servers) and/or optional agents, then deploy the Kuloko app from the nested checkout:
+
+```
+cd /path/to/rke2/kuloko
+# data disk: rke2install uses /data; deploy links /mnt/data -> /data if needed
+./auto/deploy.sh
+```
+
+`auto/deploy.sh` is idempotent (fresh or upgrade). On RKE2 it imports images via RKE2 `ctr`, ensures Traefik (and removes conflicting `rke2-ingress-nginx`), and applies the RAG stack into namespace `rag`.
+
+Only **cxorke1** has the NVIDIA GPU. Deploy labels that node `kuloko.io/gpu=true` and GPU workloads (Ollama, Docling, face, dcgm, device plugin) use `nodeSelector: kuloko.io/gpu=true`, so they never schedule on `cxorke2`/`cxorke3`. Override with `NVIDIA_GPU_NODE=cxorke1` in `auto/custom.conf` if needed.
 
 ## Control-plane HA — second and third servers (clean install)
 Install `cxorke2` and `cxorke3` as RKE2 **servers** from the start (never as agents). Three servers give etcd quorum if one dies; two servers do not.
@@ -928,6 +944,99 @@ Expect three members.
 - `MemberAdd request timed out`: UFW or Proxmox firewall blocking `2379`/`2380`; fix, `nc -vz` both ways, restart joiner.
 - Version skew: same `INSTALL_RKE2_VERSION` on all servers.
 - Only two servers online: add `cxorke3` before relying on failover.
+
+## Ingress VIP (keepalived) — `*.rag.local` failover
+Traefik (installed by `./auto/deploy.sh` on RKE2) is a **DaemonSet** with `hostNetwork` on `:443`, so every Ready server already terminates HTTPS. What was single-homed was DNS: `query.rag.local` → one node IP. Fix that with a floating VIP.
+
+| Role | Address |
+|------|---------|
+| Ingress VIP (browsers / hosts) | `192.168.50.110` |
+| Node IPs (kubectl, join, SSH) | `.101` / `.102` / `.103` |
+
+Works with two servers (ingress moves if the VIP holder dies). Control-plane/etcd quorum still wants three servers; this VIP does **not** replace that.
+
+Do this on **each** RKE2 server that should hold ingress (at least `cxorke1` + `cxorke2`). Deploy Traefik first if it is not already running (`./auto/deploy.sh` or `kubectl apply -f auto/04-traefik-rke2.yaml`).
+
+### 1. UFW
+Confirm peer VRRP and lab HTTPS (from the UFW section earlier):
+```
+sudo ufw status | grep -E '112|443'
+```
+If proto `112` from `$CLUSTER` is missing, re-add the cluster loop line for keepalived, then `sudo ufw reload`.
+
+### 2. Install keepalived
+```
+sudo apt install -y keepalived
+IFACE=$(ip -br route show default | awk '{print $5; exit}')
+echo "IFACE=$IFACE"   # must be the LAN NIC (e.g. enp6s18)
+hostname -I
+```
+
+### 3. Config per node
+Pick **priority** by hostname (`cxorke1` highest). Use **unicast** peers so VRRP does not depend on multicast. Replace `IFACE` and the `unicast_*` block for this node.
+
+**cxorke1** (`192.168.50.101`, priority `100`):
+```
+sudo tee /etc/keepalived/keepalived.conf >/dev/null <<'EOF'
+vrrp_instance INGRESS {
+  state BACKUP
+  interface IFACE
+  virtual_router_id 51
+  priority 100
+  advert_int 1
+  authentication {
+    auth_type PASS
+    auth_pass ragvip01
+  }
+  unicast_src_ip 192.168.50.101
+  unicast_peer {
+    192.168.50.102
+    192.168.50.103
+  }
+  virtual_ipaddress {
+    192.168.50.110/24
+  }
+}
+EOF
+sudo sed -i "s/IFACE/$(ip -br route show default | awk '{print $5; exit}')/" /etc/keepalived/keepalived.conf
+```
+
+**cxorke2** — same file but `priority 90`, `unicast_src_ip 192.168.50.102`, and peers `.101` + `.103`.
+
+**cxorke3** (when present) — `priority 80`, `unicast_src_ip 192.168.50.103`, peers `.101` + `.102`.
+
+With only two nodes, omit the missing peer from `unicast_peer` (or leave it; keepalived ignores unreachable peers).
+
+```
+sudo systemctl enable --now keepalived
+sudo systemctl status keepalived --no-pager
+ip -br addr | grep 192.168.50.110 || echo 'VIP not on this node (OK if BACKUP)'
+```
+
+Exactly one server should show `192.168.50.110` on the LAN NIC.
+
+### 4. Point clients at the VIP
+On every workstation and on each server `/etc/hosts` (or lab DNS):
+```
+192.168.50.110  query.rag.local qdrant.rag.local ollama.rag.local docling.rag.local files.rag.local nodered.rag.local
+```
+In `kuloko/auto/custom.conf` set `INGRESS_VIP=192.168.50.110` so deploy’s hosts hint prints the VIP.
+
+### 5. Failover check
+```
+# on the node that currently has .110:
+sudo systemctl stop keepalived
+# on the other server within a few seconds:
+ip -br addr | grep 192.168.50.110
+# from a workstation:
+curl -skI --resolve query.rag.local:443:192.168.50.110 https://query.rag.local/ | head
+sudo systemctl start keepalived   # on the node you stopped
+```
+
+### Ingress VIP notes
+- Cert SANs stay hostnames only — do not browse by IP.
+- kubectl / `server:` in kubeconfig stay on node IPs (or a future API VIP); this address is ingress-only.
+- If HTTPS fails after failover, check Traefik is Ready on the new VIP holder: `kubectl -n kube-system get pods -l app.kubernetes.io/name=traefik -o wide`.
 
 ## Join agent (worker) nodes (optional)
 Extra **workers** only — not `cxorke2`/`cxorke3`. Example: `cxorke-worker1` on a free `192.168.50.0/24` address. Add that IP to `$CLUSTER` UFW on every node first.

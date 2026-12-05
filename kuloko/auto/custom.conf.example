@@ -26,6 +26,14 @@
 # Minimum free GiB on the k3s/containerd disk before deploy aborts. Default 15.
 # MIN_FREE_GB=15
 
+# Node that has the NVIDIA GPU (RKE2 lab: only cxorke1). Deploy labels it
+# kuloko.io/gpu=true so Ollama/Docling/face/dcgm/device-plugin stay off other nodes.
+# NVIDIA_GPU_NODE=cxorke1
+
+# Floating keepalived VIP for *.rag.local hosts hints (docs/rke2install.md).
+# Not a node IP — browsers resolve query.rag.local here for ingress failover.
+# INGRESS_VIP=192.168.50.110
+
 
 # ── Ollama (GPU pod) ─────────────────────────────────────────────────────────
 

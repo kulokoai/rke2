@@ -3,8 +3,15 @@
 
 _docling_image_present() {
   local tag="${1:-kuloko-docling:v1.33.0}"
-  sudo k3s ctr -n k8s.io images ls 2>/dev/null | grep -q "${tag}" \
-    || sudo k3s ctr images ls 2>/dev/null | grep -q "${tag}"
+  if declare -F k3s_local_image_exists >/dev/null 2>&1; then
+    k3s_local_image_exists "$tag"
+    return
+  fi
+  if declare -F cluster_ctr_images_ls_q >/dev/null 2>&1; then
+    cluster_ctr_images_ls_q | grep -qF -- "$tag"
+    return
+  fi
+  return 1
 }
 
 _dump_docling_failure() {
