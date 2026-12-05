@@ -63,14 +63,62 @@ cluster_ctr() {
   return 1
 }
 
+# Import an OCI/docker tar into cluster containerd.
+# Streaming `docker save | ctr images import -` often dies mid-transfer on large
+# images (face-recognition, UI) with "connection reset by peer" / no EOF — buffer
+# stdin to a temp tar and import from disk, with retries.
 cluster_ctr_images_import() {
   # Usage: cluster_ctr_images_import [tar|-]
   local src="${1:--}"
+  local tmp="" own_tmp=0
+  local attempts="${CLUSTER_CTR_IMPORT_ATTEMPTS:-3}"
+  local i rc=1
+
   if [[ "$src" == "-" ]]; then
-    cluster_ctr images import -
-  else
-    cluster_ctr images import "$src"
+    # Prefer the data disk when present (root can be tight during multi-GB imports).
+    local tmpdir="${TMPDIR:-}"
+    if [[ -z "$tmpdir" || ! -d "$tmpdir" ]]; then
+      if [[ -n "${RAG_DATA_ROOT:-}" && -d "${RAG_DATA_ROOT}" ]]; then
+        tmpdir="${RAG_DATA_ROOT}/.ctr-import"
+      elif [[ -d /data ]]; then
+        tmpdir="/data/.ctr-import"
+      else
+        tmpdir="/var/tmp"
+      fi
+    fi
+    mkdir -p "$tmpdir" 2>/dev/null || sudo mkdir -p "$tmpdir"
+    tmp="$(mktemp "${tmpdir}/ctr-import.XXXXXX.tar")"
+    own_tmp=1
+    # sudo so the tar is readable by the later sudo ctr when stdin was root docker.
+    if ! cat >"$tmp"; then
+      echo "ERROR: failed to buffer image tar to ${tmp}" >&2
+      rm -f "$tmp" 2>/dev/null || sudo rm -f "$tmp" 2>/dev/null || true
+      return 1
+    fi
+    src="$tmp"
   fi
+
+  if [[ ! -f "$src" ]]; then
+    echo "ERROR: image tar not found: $src" >&2
+    return 1
+  fi
+
+  for ((i = 1; i <= attempts; i++)); do
+    if cluster_ctr images import "$src"; then
+      rc=0
+      break
+    fi
+    rc=$?
+    echo "  WARNING: ctr images import failed (attempt ${i}/${attempts}, exit ${rc})." >&2
+    if ((i < attempts)); then
+      sleep $((i * 2))
+    fi
+  done
+
+  if ((own_tmp)); then
+    rm -f "$tmp" 2>/dev/null || sudo rm -f "$tmp" 2>/dev/null || true
+  fi
+  return "$rc"
 }
 
 cluster_ctr_images_ls_q() {

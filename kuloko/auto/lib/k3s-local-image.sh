@@ -70,10 +70,29 @@ build_import_k3s_image() {
       return 1
     fi
     echo "  Importing $image_name into ${runtime_label} containerd..."
-    if ! sudo docker save "$image_tag" | cluster_ctr_images_import -; then
-      echo "  ERROR: failed to import $image_tag into ${runtime_label} containerd."
+    # Save to a tar first (not a pipe): large images reset the ctr gRPC stream.
+    local save_tmpdir save_tar
+    if [[ -n "${RAG_DATA_ROOT:-}" && -d "${RAG_DATA_ROOT}" ]]; then
+      save_tmpdir="${RAG_DATA_ROOT}/.ctr-import"
+    elif [[ -d /data ]]; then
+      save_tmpdir="/data/.ctr-import"
+    else
+      save_tmpdir="/var/tmp"
+    fi
+    sudo mkdir -p "$save_tmpdir"
+    save_tar="$(sudo mktemp "${save_tmpdir}/docker-save.XXXXXX.tar")"
+    if ! sudo docker save -o "$save_tar" "$image_tag"; then
+      echo "  ERROR: docker save failed for $image_tag."
+      sudo rm -f "$save_tar" 2>/dev/null || true
       return 1
     fi
+    if ! cluster_ctr_images_import "$save_tar"; then
+      echo "  ERROR: failed to import $image_tag into ${runtime_label} containerd."
+      echo "  Check disk space on ${save_tmpdir} and containerd (${runtime_label}); retry deploy."
+      sudo rm -f "$save_tar" 2>/dev/null || true
+      return 1
+    fi
+    sudo rm -f "$save_tar" 2>/dev/null || true
     if ! k3s_local_image_exists "$image_tag"; then
       echo "  ERROR: $image_tag is not in ${runtime_label} containerd after import."
       cluster_ctr_images_ls_q | grep -F "$image_name" || true
