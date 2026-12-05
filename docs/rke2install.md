@@ -30,8 +30,8 @@ Browsers never use a raw node IP for the app. Workstations resolve `query.rag.lo
 12. NVIDIA driver, container toolkit, RuntimeClass, device plugin, and GPU smoke test.
 13. Final post-install verification (single node).
 14. Join second and third **server** nodes (control-plane HA) (optional).
-15. Ingress VIP (keepalived) so `*.rag.local` fails over between servers.
-16. Join additional **agent** (worker) nodes (optional).
+15. Join additional **agent** (worker) nodes (optional).
+16. Deploy Kuloko (`./auto/deploy.sh`) — includes Traefik + ingress VIP keepalived (idempotent).
 
 ## Proxmox NVIDIA GPU passthrough
 Skip this entire section only if the node is bare metal.
@@ -945,98 +945,35 @@ Expect three members.
 - Version skew: same `INSTALL_RKE2_VERSION` on all servers.
 - Only two servers online: add `cxorke3` before relying on failover.
 
-## Ingress VIP (keepalived) — `*.rag.local` failover
-Traefik (installed by `./auto/deploy.sh` on RKE2) is a **DaemonSet** with `hostNetwork` on `:443`, so every Ready server already terminates HTTPS. What was single-homed was DNS: `query.rag.local` → one node IP. Fix that with a floating VIP.
+## Ingress VIP (keepalived) — done by `./auto/deploy.sh`
+Do **not** install keepalived by hand. `auto/deploy.sh` step `[1c/8]` calls `ensure_ingress_vip` (idempotent):
+
+- Applies `kube-system/ingress-vip` DaemonSet (keepalived, `hostNetwork`) on **every** Ready node
+- Peers = all node InternalIPs from `kubectl get nodes`
+- Floating VIP default **`192.168.50.110`** (`INGRESS_VIP` in `auto/custom.conf`; `INGRESS_VIP=off` skips)
+- Opens UFW proto `112` between peers (host UFW + per-node nsenter when UFW is active)
+- Rewrites this host’s `/etc/hosts` so `*.rag.local` → the VIP
 
 | Role | Address |
 |------|---------|
 | Ingress VIP (browsers / hosts) | `192.168.50.110` |
 | Node IPs (kubectl, join, SSH) | `.101` / `.102` / `.103` |
 
-Works with two servers (ingress moves if the VIP holder dies). Control-plane/etcd quorum still wants three servers; this VIP does **not** replace that.
+Prereqs already in this doc: UFW allows lab `:443` and cluster VRRP (`proto 112`); Traefik DaemonSet listens on host `:443` (also installed by deploy on RKE2).
 
-Do this on **each** RKE2 server that should hold ingress (at least `cxorke1` + `cxorke2`). Deploy Traefik first if it is not already running (`./auto/deploy.sh` or `kubectl apply -f auto/04-traefik-rke2.yaml`).
-
-### 1. UFW
-Confirm peer VRRP and lab HTTPS (from the UFW section earlier):
-```
-sudo ufw status | grep -E '112|443'
-```
-If proto `112` from `$CLUSTER` is missing, re-add the cluster loop line for keepalived, then `sudo ufw reload`.
-
-### 2. Install keepalived
-```
-sudo apt install -y keepalived
-IFACE=$(ip -br route show default | awk '{print $5; exit}')
-echo "IFACE=$IFACE"   # must be the LAN NIC (e.g. enp6s18)
-hostname -I
-```
-
-### 3. Config per node
-Pick **priority** by hostname (`cxorke1` highest). Use **unicast** peers so VRRP does not depend on multicast. Replace `IFACE` and the `unicast_*` block for this node.
-
-**cxorke1** (`192.168.50.101`, priority `100`):
-```
-sudo tee /etc/keepalived/keepalived.conf >/dev/null <<'EOF'
-vrrp_instance INGRESS {
-  state BACKUP
-  interface IFACE
-  virtual_router_id 51
-  priority 100
-  advert_int 1
-  authentication {
-    auth_type PASS
-    auth_pass ragvip01
-  }
-  unicast_src_ip 192.168.50.101
-  unicast_peer {
-    192.168.50.102
-    192.168.50.103
-  }
-  virtual_ipaddress {
-    192.168.50.110/24
-  }
-}
-EOF
-sudo sed -i "s/IFACE/$(ip -br route show default | awk '{print $5; exit}')/" /etc/keepalived/keepalived.conf
-```
-
-**cxorke2** — same file but `priority 90`, `unicast_src_ip 192.168.50.102`, and peers `.101` + `.103`.
-
-**cxorke3** (when present) — `priority 80`, `unicast_src_ip 192.168.50.103`, peers `.101` + `.102`.
-
-With only two nodes, omit the missing peer from `unicast_peer` (or leave it; keepalived ignores unreachable peers).
-
-```
-sudo systemctl enable --now keepalived
-sudo systemctl status keepalived --no-pager
-ip -br addr | grep 192.168.50.110 || echo 'VIP not on this node (OK if BACKUP)'
-```
-
-Exactly one server should show `192.168.50.110` on the LAN NIC.
-
-### 4. Point clients at the VIP
-On every workstation and on each server `/etc/hosts` (or lab DNS):
+After deploy, workstations use the same hosts line:
 ```
 192.168.50.110  query.rag.local qdrant.rag.local ollama.rag.local docling.rag.local files.rag.local nodered.rag.local
 ```
-In `kuloko/auto/custom.conf` set `INGRESS_VIP=192.168.50.110` so deploy’s hosts hint prints the VIP.
 
-### 5. Failover check
+Verify:
 ```
-# on the node that currently has .110:
-sudo systemctl stop keepalived
-# on the other server within a few seconds:
-ip -br addr | grep 192.168.50.110
-# from a workstation:
+kubectl -n kube-system get ds,pods -l app.kubernetes.io/name=ingress-vip -o wide
+ip -br addr | grep 192.168.50.110 || echo 'VIP on another node'
 curl -skI --resolve query.rag.local:443:192.168.50.110 https://query.rag.local/ | head
-sudo systemctl start keepalived   # on the node you stopped
 ```
 
-### Ingress VIP notes
-- Cert SANs stay hostnames only — do not browse by IP.
-- kubectl / `server:` in kubeconfig stay on node IPs (or a future API VIP); this address is ingress-only.
-- If HTTPS fails after failover, check Traefik is Ready on the new VIP holder: `kubectl -n kube-system get pods -l app.kubernetes.io/name=traefik -o wide`.
+Failover check: `kubectl -n kube-system delete pod -l app.kubernetes.io/name=ingress-vip --field-selector spec.nodeName=$(hostname)` on the VIP holder and confirm `.110` appears on the other node within a few seconds.
 
 ## Join agent (worker) nodes (optional)
 Extra **workers** only — not `cxorke2`/`cxorke3`. Example: `cxorke-worker1` on a free `192.168.50.0/24` address. Add that IP to `$CLUSTER` UFW on every node first.

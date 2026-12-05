@@ -22,6 +22,8 @@ source "$SCRIPT_DIR/lib/ensure-pre-ingest.sh"
 source "$SCRIPT_DIR/lib/ensure-docling.sh"
 # shellcheck source=lib/cluster-runtime.sh
 source "$SCRIPT_DIR/lib/cluster-runtime.sh"
+# shellcheck source=lib/ingress-vip.sh
+source "$SCRIPT_DIR/lib/ingress-vip.sh"
 # shellcheck source=lib/nvidia-gpu.sh
 source "$SCRIPT_DIR/lib/nvidia-gpu.sh"
 # shellcheck source=lib/ollama-models.sh
@@ -183,6 +185,12 @@ unset _rag_new_dirs _rag_existing_dirs
 # ── 1b. Traefik (required by Ingress manifests; installed on RKE2 if missing) ──
 echo "[1b/8] Ensuring Traefik IngressClass + CRDs..."
 if ! ensure_traefik_ingress "$SCRIPT_DIR"; then
+  exit 1
+fi
+
+# ── 1c. Ingress VIP (keepalived DaemonSet) so *.rag.local fails over ──
+echo "[1c/8] Ensuring ingress VIP (keepalived) for *.rag.local..."
+if ! ensure_ingress_vip; then
   exit 1
 fi
 

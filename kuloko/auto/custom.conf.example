@@ -30,9 +30,10 @@
 # kuloko.io/gpu=true so Ollama/Docling/face/dcgm/device-plugin stay off other nodes.
 # NVIDIA_GPU_NODE=cxorke1
 
-# Floating keepalived VIP for *.rag.local hosts hints (docs/rke2install.md).
-# Not a node IP — browsers resolve query.rag.local here for ingress failover.
+# Floating keepalived VIP for *.rag.local (configured by deploy.sh, idempotent).
+# Default 192.168.50.110. Set off to skip. Workstations hosts/DNS must use this IP.
 # INGRESS_VIP=192.168.50.110
+# INGRESS_VIP=off
 
 
 # ── Ollama (GPU pod) ─────────────────────────────────────────────────────────
