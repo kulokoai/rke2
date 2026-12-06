@@ -78,9 +78,24 @@ configure_nvidia_for_k3s() {
   local labeled=0
   local node name alloc
   if [[ -n "${NVIDIA_GPU_NODE:-}" ]]; then
-    kubectl label node "${NVIDIA_GPU_NODE}" kuloko.io/gpu=true --overwrite
+    node="${NVIDIA_GPU_NODE}"
+    if ! kubectl get node "$node" >/dev/null 2>&1; then
+      # Same hostname/node-name mismatch as local-images (common on single-node).
+      if declare -F cluster_resolve_this_node >/dev/null 2>&1; then
+        node="$(cluster_resolve_this_node)" || return 1
+        echo "  NVIDIA_GPU_NODE=${NVIDIA_GPU_NODE} is not a Kubernetes node; using ${node}."
+      else
+        echo "ERROR: NVIDIA_GPU_NODE=${NVIDIA_GPU_NODE} is not a Kubernetes node."
+        kubectl get nodes -o wide 2>/dev/null || true
+        return 1
+      fi
+    fi
+    if ! kubectl label node "$node" kuloko.io/gpu=true --overwrite; then
+      echo "ERROR: failed to label node ${node} kuloko.io/gpu=true"
+      return 1
+    fi
     labeled=1
-    echo "  Labeled ${NVIDIA_GPU_NODE} (NVIDIA_GPU_NODE)."
+    echo "  Labeled ${node} (NVIDIA_GPU_NODE)."
   else
     while IFS= read -r node; do
       [[ -z "$node" ]] && continue
@@ -95,17 +110,25 @@ configure_nvidia_for_k3s() {
       fi
     done < <(kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')
   fi
-  if [[ "$labeled" -eq 0 ]]; then
-    local here
-    here="$(hostname -s 2>/dev/null || hostname)"
-    if kubectl get node "$here" &>/dev/null && nvidia-smi >/dev/null 2>&1; then
-      kubectl label node "$here" kuloko.io/gpu=true --overwrite
+  if [[ "$labeled" -eq 0 ]] && nvidia-smi >/dev/null 2>&1; then
+    local here=""
+    if declare -F cluster_resolve_this_node >/dev/null 2>&1; then
+      here="$(cluster_resolve_this_node)" || true
+    else
+      here="$(hostname -s 2>/dev/null || hostname)"
+    fi
+    if [[ -n "$here" ]] && kubectl get node "$here" &>/dev/null; then
+      if ! kubectl label node "$here" kuloko.io/gpu=true --overwrite; then
+        echo "ERROR: failed to label node ${here} kuloko.io/gpu=true"
+        return 1
+      fi
       labeled=1
       echo "  Labeled ${here} (deploy host has nvidia-smi; device plugin will register GPUs next)."
     fi
   fi
   if [[ "$labeled" -eq 0 ]]; then
-    echo "ERROR: no GPU node labeled. Set NVIDIA_GPU_NODE=cxorke1 or ensure nvidia-smi works on the deploy host."
+    echo "ERROR: no GPU node labeled. Set NVIDIA_GPU_NODE to the Kubernetes node name, or ensure nvidia-smi works on the deploy host."
+    kubectl get nodes -o wide 2>/dev/null || true
     return 1
   fi
   # Clear the label on nodes that must not run GPU pods (explicit denylist).
