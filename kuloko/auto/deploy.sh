@@ -545,6 +545,13 @@ fi
 # ── 2c-d. Control-plane images (kuloko-api from backend/, reranker) ──
 kuloko_build_images || exit 1
 
+# Large docker save / agent/images imports often bounce containerd + rke2-server.
+# Wait for the API before any further kubectl (secrets, etc.).
+echo "[2d/8] Ensuring Kubernetes API is reachable after image builds..."
+if ! cluster_wait_api 300; then
+  exit 1
+fi
+
 # ── 2d. CXO UI secrets (idempotent) ──
 # The UI no longer seeds users: sign-in is handled by kuloko-api and the first admin is
 # created by kuloko_bootstrap_admin below. `admin-seed-password` is a legacy value that

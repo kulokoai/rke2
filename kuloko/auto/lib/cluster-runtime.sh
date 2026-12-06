@@ -98,6 +98,44 @@ _cluster_wait_containerd() {
   return 1
 }
 
+# Wait until the Kubernetes API answers (large image imports often bounce rke2-server).
+cluster_wait_api() {
+  local timeout="${1:-300}"
+  local t=0 restarted=0
+  echo "  Waiting for Kubernetes API (up to ${timeout}s)..."
+  while ((t < timeout)); do
+    if kubectl get --raw=/readyz >/dev/null 2>&1 \
+      || kubectl get --raw=/livez >/dev/null 2>&1 \
+      || kubectl get nodes >/dev/null 2>&1; then
+      echo "  Kubernetes API is up."
+      return 0
+    fi
+    # If rke2-server is inactive, try one restart mid-wait.
+    if ((restarted == 0)) && ((t >= 30)); then
+      if [[ "$(cluster_runtime_kind)" == "rke2" ]] \
+        && ! systemctl is-active --quiet rke2-server 2>/dev/null; then
+        echo "  rke2-server not active — restarting..."
+        sudo systemctl restart rke2-server || true
+        restarted=1
+      elif [[ "$(cluster_runtime_kind)" == "k3s" ]] \
+        && ! systemctl is-active --quiet k3s 2>/dev/null; then
+        echo "  k3s not active — restarting..."
+        sudo systemctl restart k3s || true
+        restarted=1
+      fi
+    fi
+    sleep 5
+    t=$((t + 5))
+    if ((t % 60 == 0)); then
+      echo "  ... still waiting for API (${t}s)"
+    fi
+  done
+  echo "ERROR: Kubernetes API not reachable on 6443 after ${timeout}s." >&2
+  echo "  sudo systemctl status rke2-server --no-pager" >&2
+  echo "  sudo journalctl -u rke2-server -n 80 --no-pager" >&2
+  return 1
+}
+
 _cluster_image_present() {
   local tag="$1"
   local listed
