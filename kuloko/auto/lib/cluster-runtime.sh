@@ -465,6 +465,56 @@ ensure_cluster_kubeconfig() {
   return 1
 }
 
+# Pin imagePullPolicy:Never workloads to the deploy/builder node. hostname -s
+# often does not match the Kubernetes node name (FQDN vs short name), which
+# left kuloko-api-migrate Pending with FailedScheduling. Resolve the node from
+# the API (name match → InternalIP → sole Ready node) and fail deploy if the
+# label cannot be applied.
+cluster_label_local_images_node() {
+  local short fqdn want ip node n ready_count
+  short="$(hostname -s 2>/dev/null || true)"
+  fqdn="$(hostname -f 2>/dev/null || true)"
+  want="$(hostname 2>/dev/null || true)"
+  ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  node=""
+
+  for n in "$short" "$want" "$fqdn"; do
+    [[ -z "$n" ]] && continue
+    if kubectl get node "$n" >/dev/null 2>&1; then
+      node="$n"
+      break
+    fi
+  done
+
+  if [[ -z "$node" && -n "$ip" ]]; then
+    node="$(
+      kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{range .status.addresses[?(@.type=="InternalIP")]}{.address}{"\n"}{end}{end}' 2>/dev/null \
+        | awk -v ip="$ip" '$2 == ip { print $1; exit }'
+    )"
+  fi
+
+  if [[ -z "$node" ]]; then
+    ready_count="$(kubectl get nodes --no-headers 2>/dev/null | awk '$2 ~ /Ready/ { c++ } END { print c+0 }')"
+    if [[ "$ready_count" == "1" ]]; then
+      node="$(kubectl get nodes --no-headers 2>/dev/null | awk '$2 ~ /Ready/ { print $1; exit }')"
+    fi
+  fi
+
+  if [[ -z "$node" ]]; then
+    echo "ERROR: could not resolve this host to a Kubernetes node for kuloko.io/local-images."
+    echo "  hostname=${want:-?} short=${short:-?} ip=${ip:-?}"
+    kubectl get nodes -o wide 2>/dev/null || true
+    return 1
+  fi
+
+  echo "  Labeling ${node} kuloko.io/local-images=true (Never-pull / local images)..."
+  if ! kubectl label node "$node" kuloko.io/local-images=true --overwrite; then
+    echo "ERROR: failed to label node ${node} kuloko.io/local-images=true"
+    return 1
+  fi
+  return 0
+}
+
 # Manifests require Traefik (ingressClass + Middleware/ServersTransport CRDs).
 # k3s ships Traefik; RKE2 ships ingress-nginx — install Traefik and remove nginx.
 ensure_traefik_ingress() {

@@ -87,10 +87,10 @@ if ! cluster_wait_api 600; then
   exit 1
 fi
 # Pin imagePullPolicy:Never workloads to this node (peer sync is off by default).
-_builder="$(hostname -s 2>/dev/null || hostname)"
-kubectl label node "$_builder" kuloko.io/local-images=true --overwrite 2>/dev/null \
-  || echo "  WARNING: could not label ${_builder} kuloko.io/local-images=true"
-unset _builder
+# Must succeed: migrate/api jobs select kuloko.io/local-images=true.
+if ! cluster_label_local_images_node; then
+  exit 1
+fi
 ensure_rag_data_root_link
 
 ###############################################
