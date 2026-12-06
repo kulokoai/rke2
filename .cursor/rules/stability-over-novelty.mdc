@@ -1,0 +1,15 @@
+---
+description: Prefer proven deploy/build paths; no speculative rewrites of working flows
+alwaysApply: true
+---
+
+# Stability over novelty
+
+- Prefer the existing, proven path in this repo. Do not redesign working deploy/build flows.
+- If something fails, fix the specific failing step. Do not invent parallel mechanisms (prefetch stores, alternate package managers, base-image swaps, registry mirrors) unless the user explicitly asks.
+- Do not treat a single timeout/flake as proof the architecture is wrong.
+- Do not commit/push speculative "hardening" to deploy.sh, Dockerfiles, or install scripts without the user asking for that change.
+- Before changing a path that "used to work," say what evidence shows it's broken and wait for approval.
+- When unsure, ask — don't ship a clever workaround.
+
+Shorter form: Do not replace working deploy/build paths with new schemes. Fix the exact error only. No speculative refactors. Ask before changing deploy.sh or Dockerfiles.
