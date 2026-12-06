@@ -201,8 +201,29 @@ vscode_npm_env() {
 }
 
 npm_install_quiet() {
+  # npm sometimes dies with "Exit handler never called!" (OOM, corrupt cache,
+  # half-written node_modules). Retry with a clean tree before failing deploy.
   vscode_npm_env
-  npm install --no-fund --no-audit --no-progress "$@"
+  local attempt rc=1
+  for attempt in 1 2 3; do
+    rc=0
+    if [[ -f package-lock.json ]]; then
+      npm ci --no-fund --no-audit --no-progress "$@" || rc=$?
+    else
+      npm install --no-fund --no-audit --no-progress "$@" || rc=$?
+    fi
+    if [[ $rc -eq 0 ]]; then
+      return 0
+    fi
+    echo "  WARNING: npm install failed (attempt ${attempt}/3, exit ${rc}). Cleaning and retrying..." >&2
+    rm -rf node_modules
+    npm cache clean --force >/dev/null 2>&1 || true
+    sleep $((attempt * 2))
+  done
+  echo "ERROR: npm install failed after 3 attempts in $(pwd)." >&2
+  echo "  Check: df -h . ; free -h ; tail -50 ~/.npm/_logs/*-debug-0.log" >&2
+  echo "  Then:  rm -rf node_modules && npm cache clean --force && npm ci" >&2
+  return "$rc"
 }
 
 ensure_host_nodejs() {
