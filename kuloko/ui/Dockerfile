@@ -8,34 +8,35 @@ COPY package.json pnpm-lock.yaml ./
 # Optional store prefetched by deploy.sh (pnpm fetch on --network=host).
 # Empty dir is fine when absent from context.
 COPY .pnpm-fetch-store/ /pnpm/store/
-# Lab uplinks to registry.npmjs.org often ETIMEDOUT (vscode-artifacts.sh).
-# Prefer IPv4 — IPv6 AAAA timeouts are a common cause of mass ETIMEDOUT here.
-# Serialize fetches; prefer the prefetched store (--offline) when populated.
+# Prefetched store from deploy.sh is preferred (--offline). Online fallback
+# uses NPM_CONFIG_REGISTRY (yarnpkg/npmmirror often work when npmjs ETIMEDOUT).
+ARG NPM_CONFIG_REGISTRY=https://registry.yarnpkg.com
 ENV NODE_OPTIONS=--dns-result-order=ipv4first \
-    npm_config_fetch_retries=10 \
-    npm_config_fetch_retry_mintimeout=20000 \
-    npm_config_fetch_retry_maxtimeout=180000 \
-    npm_config_fetch_timeout=600000 \
+    npm_config_registry=${NPM_CONFIG_REGISTRY} \
+    npm_config_fetch_retries=5 \
+    npm_config_fetch_retry_mintimeout=15000 \
+    npm_config_fetch_retry_maxtimeout=120000 \
+    npm_config_fetch_timeout=300000 \
     npm_config_maxsockets=1
 RUN set -eu; \
     pnpm config set store-dir /pnpm/store; \
     ok=0; \
-    if [ "$(find /pnpm/store -type f 2>/dev/null | head -1 | wc -l)" -gt 0 ]; then \
+    if [ "$(find /pnpm/store -type f ! -name .gitkeep 2>/dev/null | head -1 | wc -l)" -gt 0 ]; then \
       echo "Using prefetched pnpm store (offline install)..."; \
       if pnpm install --frozen-lockfile --offline --ignore-scripts=false; then \
         ok=1; \
       else \
-        echo "Offline install incomplete — falling back to online install..."; \
+        echo "Offline install incomplete — falling back to online install via ${npm_config_registry}..."; \
       fi; \
     fi; \
     if [ "$ok" != 1 ]; then \
-      for attempt in 1 2 3 4 5 6 7 8; do \
+      for attempt in 1 2 3 4 5; do \
         if pnpm install --frozen-lockfile --ignore-scripts=false; then \
           ok=1; \
           break; \
         fi; \
-        echo "pnpm install failed (attempt ${attempt}/8) — registry.npmjs.org ETIMEDOUT; retrying..."; \
-        sleep $((attempt * 25)); \
+        echo "pnpm install failed (attempt ${attempt}/5); retrying..."; \
+        sleep $((attempt * 20)); \
       done; \
     fi; \
     [ "$ok" = 1 ]

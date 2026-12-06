@@ -499,20 +499,45 @@ if [[ "$_UI_BUILD" == "1" ]]; then
     echo "  UI build id: ${RAG_UI_BUILD_ID} (commit + dirty flag)"
     ensure_docker_base_images "$UI_DIR/Dockerfile"
     # Prefetch lockfile packages into ui/.pnpm-fetch-store with host networking
-    # + IPv4-first (AAAA timeouts commonly cause mass ETIMEDOUT to npm). The
-    # Dockerfile then prefers an offline install from that store.
+    # + IPv4-first. registry.npmjs.org often ETIMEDOUT on this lab uplink — try
+    # alternate registries (override with NPM_CONFIG_REGISTRY=...). Dockerfile
+    # then prefers an offline install from the store.
     mkdir -p "$UI_DIR/.pnpm-fetch-store"
-    echo "  Prefetching UI npm packages (pnpm fetch, --network=host, IPv4-first)..."
-    echo "  Probe IPv4: $(curl -4 -I -sS --max-time 15 https://registry.npmjs.org/ 2>&1 | head -1 || true)"
-    echo "  Probe IPv6: $(curl -6 -I -sS --max-time 5 https://registry.npmjs.org/ 2>&1 | head -1 || true)"
+    _UI_REGISTRIES=()
+    [[ -n "${NPM_CONFIG_REGISTRY:-}" ]] && _UI_REGISTRIES+=("${NPM_CONFIG_REGISTRY}")
+    _UI_REGISTRIES+=(
+      "https://registry.yarnpkg.com"
+      "https://registry.npmmirror.com"
+      "https://registry.npmjs.org"
+    )
+    _UI_REGISTRY=""
+    echo "  Probing npm registries (IPv4 tarball fetch)..."
+    for _UI_CAND in "${_UI_REGISTRIES[@]}"; do
+      _UI_PROBE_URL="${_UI_CAND%/}/clsx/-/clsx-2.1.1.tgz"
+      if curl -4 -fsS --max-time 30 -o /dev/null "$_UI_PROBE_URL"; then
+        _UI_REGISTRY="$_UI_CAND"
+        echo "  Using registry: ${_UI_REGISTRY}"
+        break
+      fi
+      echo "  Unreachable: ${_UI_CAND}"
+    done
+    if [[ -z "$_UI_REGISTRY" ]]; then
+      echo "ERROR: no npm registry reachable (tried yarnpkg, npmmirror, npmjs)."
+      echo "  Fix outbound HTTPS, or set NPM_CONFIG_REGISTRY=https://your-mirror/ and re-run."
+      echo "  Probe: curl -4 -I --max-time 20 https://registry.yarnpkg.com/"
+      unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD _UI_REGISTRIES _UI_CAND _UI_PROBE_URL _UI_REGISTRY
+      exit 1
+    fi
+    echo "  Prefetching UI npm packages via ${_UI_REGISTRY}..."
     _UI_FETCH_OK=0
-    for _UI_FETCH_ATTEMPT in 1 2 3 4 5 6 7 8; do
+    for _UI_FETCH_ATTEMPT in 1 2 3 4 5 6; do
       if sudo docker run --rm --network=host \
           -e NODE_OPTIONS=--dns-result-order=ipv4first \
-          -e npm_config_fetch_retries=10 \
-          -e npm_config_fetch_retry_mintimeout=20000 \
-          -e npm_config_fetch_retry_maxtimeout=180000 \
-          -e npm_config_fetch_timeout=600000 \
+          -e npm_config_registry="${_UI_REGISTRY}" \
+          -e npm_config_fetch_retries=5 \
+          -e npm_config_fetch_retry_mintimeout=15000 \
+          -e npm_config_fetch_retry_maxtimeout=120000 \
+          -e npm_config_fetch_timeout=300000 \
           -e npm_config_maxsockets=1 \
           -v "$UI_DIR:/app" \
           -v "$UI_DIR/.pnpm-fetch-store:/pnpm/store" \
@@ -520,23 +545,26 @@ if [[ "$_UI_BUILD" == "1" ]]; then
           node:22-alpine \
           sh -c 'corepack enable && corepack prepare pnpm@10.33.4 --activate && pnpm config set store-dir /pnpm/store && pnpm fetch'; then
         _UI_FETCH_OK=1
-        echo "  pnpm fetch OK (attempt ${_UI_FETCH_ATTEMPT}/8)."
+        echo "  pnpm fetch OK (attempt ${_UI_FETCH_ATTEMPT}/6)."
         break
       fi
-      echo "  WARNING: pnpm fetch failed (attempt ${_UI_FETCH_ATTEMPT}/8) — registry.npmjs.org ETIMEDOUT; retrying..."
-      sleep $((_UI_FETCH_ATTEMPT * 20))
+      echo "  WARNING: pnpm fetch failed (attempt ${_UI_FETCH_ATTEMPT}/6); retrying..."
+      sleep $((_UI_FETCH_ATTEMPT * 15))
     done
     if [[ "$_UI_FETCH_OK" != "1" ]]; then
-      echo "  WARNING: pnpm fetch did not complete — docker build will try online install with retries."
+      echo "ERROR: pnpm fetch failed against ${_UI_REGISTRY}."
+      echo "  Set NPM_CONFIG_REGISTRY to a reachable mirror, then: CLUSTER_FORCE_IMAGE_IMPORT=1 ./auto/deploy.sh"
+      unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD _UI_REGISTRIES _UI_CAND _UI_PROBE_URL _UI_REGISTRY _UI_FETCH_OK _UI_FETCH_ATTEMPT
+      exit 1
     fi
-    # --network=host: docker bridge DNS/MTU often cannot reach registry.npmjs.org
-    # on this lab while the host can. Keeps the whole path on Ubuntu/deploy.sh.
+    # --network=host + prefetched store → offline install inside the image.
     _UI_OK=0
     for _UI_ATTEMPT in 1 2 3; do
       echo "  docker build ragtiny-ui:latest (attempt ${_UI_ATTEMPT}/3, --network=host)..."
       if sudo docker build \
           --network=host \
           --build-arg "RAG_UI_BUILD_ID=${RAG_UI_BUILD_ID}" \
+          --build-arg "NPM_CONFIG_REGISTRY=${_UI_REGISTRY}" \
           --build-arg "NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES=${NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES}" \
           --build-arg "NEXT_PUBLIC_CHAT_HISTORY_USER_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_USER_CHARS}" \
           --build-arg "NEXT_PUBLIC_CHAT_HISTORY_ASSISTANT_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_ASSISTANT_CHARS}" \
@@ -545,18 +573,16 @@ if [[ "$_UI_BUILD" == "1" ]]; then
         _UI_OK=1
         break
       fi
-      echo "  WARNING: UI docker build failed (attempt ${_UI_ATTEMPT}/3) — usually registry.npmjs.org ETIMEDOUT."
-      echo "  Probe: curl -4 -I --max-time 20 https://registry.npmjs.org/"
-      sleep $((_UI_ATTEMPT * 30))
+      echo "  WARNING: UI docker build failed (attempt ${_UI_ATTEMPT}/3)."
+      sleep $((_UI_ATTEMPT * 20))
     done
     if [[ "$_UI_OK" != "1" ]]; then
-      echo "ERROR: UI docker build failed after 3 attempts (pnpm → registry.npmjs.org)."
-      echo "  Confirm outbound HTTPS from this host, then: CLUSTER_FORCE_IMAGE_IMPORT=1 ./auto/deploy.sh"
-      echo "  Probe: curl -4 -I --max-time 20 https://registry.npmjs.org/"
-      unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD _UI_OK _UI_ATTEMPT _UI_FETCH_OK _UI_FETCH_ATTEMPT
+      echo "ERROR: UI docker build failed after 3 attempts."
+      echo "  Prefetch registry was ${_UI_REGISTRY}. Re-run: CLUSTER_FORCE_IMAGE_IMPORT=1 ./auto/deploy.sh"
+      unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD _UI_OK _UI_ATTEMPT _UI_FETCH_OK _UI_FETCH_ATTEMPT _UI_REGISTRIES _UI_CAND _UI_PROBE_URL _UI_REGISTRY
       exit 1
     fi
-    unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_OK _UI_ATTEMPT _UI_FETCH_OK _UI_FETCH_ATTEMPT
+    unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_OK _UI_ATTEMPT _UI_FETCH_OK _UI_FETCH_ATTEMPT _UI_REGISTRIES _UI_CAND _UI_PROBE_URL _UI_REGISTRY
     echo "  Importing image into ${CLUSTER_KIND} containerd..."
     sudo docker save ragtiny-ui:latest | cluster_ctr_images_import - "ragtiny-ui:latest"
     echo "  Image ready: ragtiny-ui:latest"
