@@ -106,6 +106,144 @@ _cluster_image_present() {
   grep -qF -- "$tag" <<<"$listed"
 }
 
+# Copy a finished image tar onto every other Ready node's agent/images directory.
+# Local builds use imagePullPolicy: Never — without this, Jobs land on cxorke2 and
+# fail with ErrImageNeverPull while the image only exists on the deploy node.
+_cluster_sync_image_tar_to_peers() {
+  local src="$1"
+  local safe="$2"
+  local expect_tag="${3:-}"
+  local kind images_dir
+  kind="$(cluster_runtime_kind)"
+  images_dir="$(_cluster_agent_images_dir)" || return 0
+
+  local this_name this_ip
+  this_name="$(hostname -s 2>/dev/null || hostname)"
+  this_ip="$(kubectl get node "$this_name" -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}' 2>/dev/null || true)"
+  if [[ -z "$this_ip" ]]; then
+    this_ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  fi
+  [[ -n "$this_ip" ]] || return 0
+
+  local peer_lines peer_count=0
+  peer_lines="$(kubectl get nodes --no-headers 2>/dev/null | awk -v self="$this_name" '$1 != self && $2 ~ /Ready/ {print $1}')"
+  [[ -n "$peer_lines" ]] || return 0
+
+  local serve_dir serve_name port http_pid=0 job_ns="kube-system"
+  serve_dir="$(_cluster_ctr_import_tmpdir)/peer-sync"
+  serve_name="kuloko-import-${safe}.tar"
+  port="${CLUSTER_IMAGE_SYNC_PORT:-19876}"
+  sudo mkdir -p "$serve_dir"
+  sudo cp -f "$src" "${serve_dir}/${serve_name}"
+  sudo chmod 644 "${serve_dir}/${serve_name}"
+
+  # Allow peers to fetch the tar (lab UFW).
+  local peer_name peer_ip
+  while IFS= read -r peer_name; do
+    [[ -z "$peer_name" ]] && continue
+    peer_count=$((peer_count + 1))
+    peer_ip="$(kubectl get node "$peer_name" -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}' 2>/dev/null || true)"
+    if [[ -n "$peer_ip" ]] && command -v ufw >/dev/null 2>&1; then
+      sudo ufw allow from "$peer_ip" to any port "$port" proto tcp comment "kuloko-image-sync" >/dev/null 2>&1 || true
+    fi
+  done <<<"$peer_lines"
+
+  echo "  Syncing ${serve_name} to ${peer_count} peer node(s) via :${port}..."
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "  WARNING: python3 missing — cannot HTTP-sync images to peers; copy tars manually." >&2
+    sudo rm -f "${serve_dir}/${serve_name}" 2>/dev/null || true
+    return 1
+  fi
+
+  (cd "$serve_dir" && python3 -m http.server "$port" --bind "$this_ip") >/dev/null 2>&1 &
+  http_pid=$!
+  sleep 1
+  if ! kill -0 "$http_pid" 2>/dev/null; then
+    # Bind to all interfaces if node IP bind failed (netns / multi-NIC).
+    (cd "$serve_dir" && python3 -m http.server "$port") >/dev/null 2>&1 &
+    http_pid=$!
+    sleep 1
+  fi
+  if ! kill -0 "$http_pid" 2>/dev/null; then
+    echo "  WARNING: could not start image sync HTTP server on :${port}" >&2
+    sudo rm -f "${serve_dir}/${serve_name}" 2>/dev/null || true
+    return 1
+  fi
+
+  local url="http://${this_ip}:${port}/${serve_name}"
+  local rc=0 tmpjob peer_safe
+  while IFS= read -r peer_name; do
+    [[ -z "$peer_name" ]] && continue
+    peer_safe="$(printf '%s' "$peer_name" | tr '[:upper:].' '[:lower:]-' | tr -cd 'a-z0-9-' | cut -c1-40)"
+    tmpjob="$(mktemp)"
+    cat >"$tmpjob" <<EOF
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kuloko-img-sync-${peer_safe}
+  namespace: ${job_ns}
+  labels:
+    app.kubernetes.io/name: kuloko-img-sync
+spec:
+  ttlSecondsAfterFinished: 120
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kuloko-img-sync
+    spec:
+      nodeName: ${peer_name}
+      hostNetwork: true
+      restartPolicy: Never
+      containers:
+        - name: fetch
+          image: alpine:3.20
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              apk add --no-cache wget >/dev/null
+              mkdir -p /images
+              wget -q -O "/images/${serve_name}.partial" "${url}"
+              mv -f "/images/${serve_name}.partial" "/images/${serve_name}"
+              touch "/images/${serve_name}"
+              echo "synced ${serve_name} on \$(hostname)"
+          volumeMounts:
+            - name: agent-images
+              mountPath: /images
+      volumes:
+        - name: agent-images
+          hostPath:
+            path: ${images_dir}
+            type: DirectoryOrCreate
+EOF
+    kubectl -n "$job_ns" delete job "kuloko-img-sync-${peer_safe}" --ignore-not-found >/dev/null 2>&1 || true
+    if ! kubectl apply -f "$tmpjob" >/dev/null; then
+      echo "  WARNING: failed to apply sync Job for ${peer_name}" >&2
+      rc=1
+      rm -f "$tmpjob"
+      continue
+    fi
+    rm -f "$tmpjob"
+    if kubectl -n "$job_ns" wait --for=condition=complete "job/kuloko-img-sync-${peer_safe}" --timeout=600s >/dev/null 2>&1; then
+      echo "  Synced ${expect_tag:-$serve_name} → ${peer_name}"
+    else
+      echo "  WARNING: image sync Job to ${peer_name} did not complete" >&2
+      kubectl -n "$job_ns" logs "job/kuloko-img-sync-${peer_safe}" --tail=30 2>/dev/null || true
+      rc=1
+    fi
+    kubectl -n "$job_ns" delete job "kuloko-img-sync-${peer_safe}" --ignore-not-found >/dev/null 2>&1 || true
+  done <<<"$peer_lines"
+
+  kill "$http_pid" 2>/dev/null || true
+  wait "$http_pid" 2>/dev/null || true
+  sudo rm -f "${serve_dir}/${serve_name}" 2>/dev/null || true
+  return "$rc"
+}
+
 # Import an OCI/docker tar into cluster containerd.
 #
 # Prefer the distro agent/images drop directory (RKE2/k3s import the tar themselves).
@@ -161,10 +299,6 @@ cluster_ctr_images_import() {
     sudo cp -f "$src" "${dest}.partial"
     sudo mv -f "${dest}.partial" "$dest"
     sudo touch "$dest"
-    if ((own_tmp)); then
-      rm -f "$tmp" 2>/dev/null || sudo rm -f "$tmp" 2>/dev/null || true
-      own_tmp=0
-    fi
     _cluster_wait_containerd 90 || return 1
 
     wait_s="${CLUSTER_CTR_IMPORT_WAIT_SEC:-900}"
@@ -174,8 +308,17 @@ cluster_ctr_images_import() {
       while ((t < wait_s)); do
         if _cluster_wait_containerd 10 && _cluster_image_present "$expect_tag"; then
           echo "  Imported via agent/images: $expect_tag"
+          # Push the same tar to other nodes (imagePullPolicy: Never is per-node).
+          # Prefer dest (still on disk) so stdin-buffered imports still sync.
+          local sync_src="$dest"
+          sudo test -f "$src" && sync_src="$src"
+          _cluster_sync_image_tar_to_peers "$sync_src" "$safe" "$expect_tag" || \
+            echo "  WARNING: peer image sync had errors — pods may ErrImageNeverPull on other nodes." >&2
           # Free disk after success (image layers live in content store).
           sudo rm -f "$dest" 2>/dev/null || true
+          if ((own_tmp)); then
+            rm -f "$tmp" 2>/dev/null || sudo rm -f "$tmp" 2>/dev/null || true
+          fi
           return 0
         fi
         sleep 5
@@ -188,10 +331,18 @@ cluster_ctr_images_import() {
       echo "  Check agent import logs:" >&2
       echo "    sudo journalctl -u rke2-server -n 100 --no-pager | grep -i import" >&2
       echo "  Tar left at: $dest" >&2
+      if ((own_tmp)); then
+        rm -f "$tmp" 2>/dev/null || sudo rm -f "$tmp" 2>/dev/null || true
+      fi
       return 1
     fi
     # No tag to wait on — give the agent a moment, then fall through to ctr verify-less success.
     sleep 8
+    _cluster_sync_image_tar_to_peers "$dest" "$safe" "" || true
+    sudo rm -f "$dest" 2>/dev/null || true
+    if ((own_tmp)); then
+      rm -f "$tmp" 2>/dev/null || sudo rm -f "$tmp" 2>/dev/null || true
+    fi
     return 0
   fi
 
