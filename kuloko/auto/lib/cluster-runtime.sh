@@ -133,15 +133,16 @@ cluster_ctr_images_import() {
     src="$tmp"
   fi
 
-  if [[ ! -f "$src" ]]; then
+  # agent/images is often mode 0700 — use sudo test, not bare [[ -f ]].
+  if ! sudo test -f "$src"; then
     echo "ERROR: image tar not found: $src" >&2
     return 1
   fi
-  if [[ ! -s "$src" ]]; then
+  if ! sudo test -s "$src"; then
     echo "ERROR: image tar is empty: $src" >&2
     return 1
   fi
-  size_h="$(du -h "$src" 2>/dev/null | awk '{print $1}')"
+  size_h="$(sudo du -h "$src" 2>/dev/null | awk '{print $1}')"
   echo "  Image tar ${size_h:-?} → containerd${expect_tag:+ (expect ${expect_tag})}"
 
   if images_dir="$(_cluster_agent_images_dir)"; then
@@ -155,12 +156,10 @@ cluster_ctr_images_import() {
     fi
     dest="${images_dir}/kuloko-import-${safe}.tar"
     echo "  Dropping tar for $(cluster_runtime_kind) agent import: ${dest}"
-    # Caller may have already saved into dest (same path) — do not cp onto self.
-    if [[ "$(readlink -f "$src" 2>/dev/null || realpath "$src" 2>/dev/null || echo "$src")" != \
-          "$(readlink -f "$dest" 2>/dev/null || realpath "$dest" 2>/dev/null || echo "$dest")" ]]; then
-      sudo cp -f "$src" "$dest"
-    fi
-    # Bump mtime so the agent watcher re-imports even if size matches a prior drop.
+    # Atomic place: copy to .partial then mv so the watcher never sees a half-written tar.
+    # Never docker-save directly into agent/images (root-only + live watcher race).
+    sudo cp -f "$src" "${dest}.partial"
+    sudo mv -f "${dest}.partial" "$dest"
     sudo touch "$dest"
     if ((own_tmp)); then
       rm -f "$tmp" 2>/dev/null || sudo rm -f "$tmp" 2>/dev/null || true

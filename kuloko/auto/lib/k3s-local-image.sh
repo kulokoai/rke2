@@ -70,48 +70,33 @@ build_import_k3s_image() {
       return 1
     fi
     echo "  Importing $image_name into ${runtime_label} containerd..."
-    # Save to the RKE2/k3s agent/images drop dir when possible (avoids ctr gRPC
-    # crashes on large images and a second copy on disk).
-    local save_tar save_tmpdir safe
-    safe="$(printf '%s' "$image_tag" | tr '/:@' '____')"
-    if images_dir="$(_cluster_agent_images_dir 2>/dev/null)"; then
-      sudo mkdir -p "$images_dir"
-      save_tar="${images_dir}/kuloko-import-${safe}.tar"
-      echo "  docker save → ${save_tar}"
-      if ! sudo docker save -o "$save_tar" "$image_tag"; then
-        echo "  ERROR: docker save failed for $image_tag."
-        sudo rm -f "$save_tar" 2>/dev/null || true
-        return 1
-      fi
-      sudo touch "$save_tar"
-      # Import helper will see the file already in agent/images (same path) and wait.
-      if ! cluster_ctr_images_import "$save_tar" "$image_tag"; then
-        echo "  ERROR: failed to import $image_tag into ${runtime_label} containerd."
-        echo "  Check: df -h /var/lib/rancher ; sudo journalctl -u rke2-server -n 80 --no-pager | grep -i import"
-        return 1
-      fi
+    # Stage outside agent/images (that dir is root-only and watched — never
+    # docker-save directly into it). Import helper atomically drops the finished tar.
+    local save_tar save_tmpdir
+    if [[ -n "${RAG_DATA_ROOT:-}" && -d "${RAG_DATA_ROOT}" ]]; then
+      save_tmpdir="${RAG_DATA_ROOT}/.ctr-import"
+    elif [[ -d /data ]]; then
+      save_tmpdir="/data/.ctr-import"
+    elif [[ -d /mnt/data ]]; then
+      save_tmpdir="/mnt/data/.ctr-import"
     else
-      if [[ -n "${RAG_DATA_ROOT:-}" && -d "${RAG_DATA_ROOT}" ]]; then
-        save_tmpdir="${RAG_DATA_ROOT}/.ctr-import"
-      elif [[ -d /data ]]; then
-        save_tmpdir="/data/.ctr-import"
-      else
-        save_tmpdir="/var/tmp"
-      fi
-      sudo mkdir -p "$save_tmpdir"
-      save_tar="$(sudo mktemp "${save_tmpdir}/docker-save.XXXXXX.tar")"
-      if ! sudo docker save -o "$save_tar" "$image_tag"; then
-        echo "  ERROR: docker save failed for $image_tag."
-        sudo rm -f "$save_tar" 2>/dev/null || true
-        return 1
-      fi
-      if ! cluster_ctr_images_import "$save_tar" "$image_tag"; then
-        echo "  ERROR: failed to import $image_tag into ${runtime_label} containerd."
-        sudo rm -f "$save_tar" 2>/dev/null || true
-        return 1
-      fi
-      sudo rm -f "$save_tar" 2>/dev/null || true
+      save_tmpdir="/var/tmp"
     fi
+    sudo mkdir -p "$save_tmpdir"
+    save_tar="$(sudo mktemp "${save_tmpdir}/docker-save.XXXXXX.tar")"
+    echo "  docker save → ${save_tar}"
+    if ! sudo docker save -o "$save_tar" "$image_tag"; then
+      echo "  ERROR: docker save failed for $image_tag."
+      sudo rm -f "$save_tar" 2>/dev/null || true
+      return 1
+    fi
+    if ! cluster_ctr_images_import "$save_tar" "$image_tag"; then
+      echo "  ERROR: failed to import $image_tag into ${runtime_label} containerd."
+      echo "  Check: df -h /var/lib/rancher ${save_tmpdir} ; sudo journalctl -u rke2-server -n 80 --no-pager | grep -i import"
+      sudo rm -f "$save_tar" 2>/dev/null || true
+      return 1
+    fi
+    sudo rm -f "$save_tar" 2>/dev/null || true
     if ! k3s_local_image_exists "$image_tag"; then
       echo "  ERROR: $image_tag is not in ${runtime_label} containerd after import."
       cluster_ctr_images_ls_q | grep -F "$image_name" || true
