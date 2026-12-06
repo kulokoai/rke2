@@ -820,9 +820,10 @@ A fully working cluster shows `Ready` node, `nvidia.com/gpu: 1` in capacity, the
 - Official alternative: RKE2 documents the NVIDIA GPU Operator (`HelmChart` with `CONTAINERD_SOCKET=/run/k3s/containerd/containerd.sock`). Prefer that if you want the operator to manage toolkit/device-plugin lifecycle; this runbook mirrors the manual k3s path instead.
 
 ### Quick sanity check against an existing workload (optional)
-Only applicable AFTER you have deployed Ollama (or another GPU-using workload) into the `rag` namespace. Skip during the initial build.
+Only applicable AFTER you have deployed llama.cpp (or another GPU-using workload) into the `rag` namespace. Skip during the initial build.
 ```
-kubectl -n rag exec deploy/ollama -- ollama run llama3.2 "say hello" --verbose 2>&1 | tail -10
+kubectl -n rag exec deploy/llamacpp -c llamacpp -- nvidia-smi
+kubectl -n rag exec deploy/node-red -- wget -qO- http://llamacpp:8080/health
 ```
 
 ## Final post-install verification (single node)
@@ -853,7 +854,7 @@ cd /path/to/rke2/kuloko
 
 `auto/deploy.sh` is idempotent (fresh or upgrade). On RKE2 it imports images via RKE2 `ctr`, ensures Traefik (and removes conflicting `rke2-ingress-nginx`), and applies the RAG stack into namespace `rag`.
 
-Only **cxorke1** has the NVIDIA GPU. Deploy labels that node `kuloko.io/gpu=true` and GPU workloads (Ollama, Docling, face, dcgm, device plugin) use `nodeSelector: kuloko.io/gpu=true`, so they never schedule on `cxorke2`/`cxorke3`. Override with `NVIDIA_GPU_NODE=cxorke1` in `auto/custom.conf` if needed.
+Only **cxorke1** has the NVIDIA GPU. Deploy labels that node `kuloko.io/gpu=true` and GPU workloads (llama.cpp, Docling, face, dcgm, device plugin) use `nodeSelector: kuloko.io/gpu=true`, so they never schedule on `cxorke2`/`cxorke3`. Override with `NVIDIA_GPU_NODE=cxorke1` in `auto/custom.conf` if needed.
 
 ## Control-plane HA — second and third servers (clean install)
 Install `cxorke2` and `cxorke3` as RKE2 **servers** from the start (never as agents). Three servers give etcd quorum if one dies; two servers do not.

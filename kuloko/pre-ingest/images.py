@@ -26,7 +26,7 @@ text, not HTML, links, or instructions to the reader."""
 @dataclass(frozen=True)
 class Settings:
     enabled: bool = True
-    base_url: str = "http://ollama:11434"
+    base_url: str = "http://llamacpp:11434"
     model: str = "qwen3-vl:4b-instruct"
     max_bytes: int = 20 * 1024 * 1024
     max_pixels: int = 20_000_000
@@ -40,7 +40,7 @@ class Settings:
     def from_env(cls) -> Settings:
         return cls(
             enabled=os.getenv("IMAGE_INGEST_ENABLED", "1") != "0",
-            base_url=os.getenv("IMAGE_OLLAMA_URL", "http://ollama:11434"),
+            base_url=os.getenv("IMAGE_OLLAMA_URL", "http://llamacpp:11434"),
             model=os.getenv("IMAGE_VISION_MODEL", "qwen3-vl:4b-instruct"),
             max_bytes=int(os.getenv("IMAGE_INGEST_MAX_BYTES", str(20 * 1024 * 1024))),
             max_pixels=int(os.getenv("IMAGE_INGEST_MAX_PIXELS", "20000000")),
@@ -55,12 +55,12 @@ class Settings:
         url = urlsplit(self.base_url)
         # Deliberately not an arbitrary URL setting: uploads must never reach a
         # remote provider, even through a redirect, proxy, or accidental override.
-        if (url.scheme != "http" or url.hostname not in ("ollama", "localhost", "127.0.0.1")
+        if (url.scheme != "http" or url.hostname not in ("llamacpp", "ollama", "localhost", "127.0.0.1")
                 or url.username or url.password or url.query or url.fragment
                 or url.path not in ("", "/")):
-            raise ValueError("IMAGE_OLLAMA_URL must name the local Ollama service")
+            raise ValueError("IMAGE_OLLAMA_URL must name the local llama.cpp service")
         if not self.model.strip() or self.model.endswith(":cloud"):
-            raise ValueError("IMAGE_VISION_MODEL must be a local model")
+            raise ValueError("IMAGE_VISION_MODEL must be a local GGUF / model id")
         for value in (self.max_bytes, self.max_pixels, self.max_edge, self.max_chars,
                       self.timeout, self.queue_timeout, self.concurrency):
             if not math.isfinite(value) or value <= 0:

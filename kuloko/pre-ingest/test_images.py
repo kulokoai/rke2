@@ -97,7 +97,7 @@ class ImagePreparationTests(unittest.TestCase):
 class ImageDescriptionTests(unittest.IsolatedAsyncioTestCase):
     async def test_success_sends_only_normalized_image_to_local_model(self):
         def respond(request):
-            self.assertEqual(str(request.url), "http://ollama:11434/api/chat")
+            self.assertEqual(str(request.url), "http://llamacpp:11434/api/chat")
             payload = json.loads(request.content)
             self.assertFalse(payload["stream"])
             self.assertEqual(payload["keep_alive"], 0)

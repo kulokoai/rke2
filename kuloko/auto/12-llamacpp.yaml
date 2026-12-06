@@ -1,0 +1,168 @@
+###############################################
+# llama.cpp 1.0 inference (GPU) + Ollama-compat
+# facade on :11434 for existing RAG callers.
+#
+# Engine image is pinned to the v1.0.0 release build
+# (server-cuda-v1.0.0-b12359-b1b770d). Router mode
+# (--models-dir, no -m) loads GGUFs on demand.
+#
+# deploy.sh seeds ConfigMap llamacpp-compat from
+# ../llamacpp-compat/server.py before applying this file.
+###############################################
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llamacpp
+  namespace: rag
+  labels:
+    app: llamacpp
+spec:
+  replicas: 1
+  # Image pull + first CUDA / GGUF load can exceed the default 600s on a cold box.
+  progressDeadlineSeconds: 1200
+  selector:
+    matchLabels:
+      app: llamacpp
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: llamacpp
+        # Keep a breadcrumb for dashboards that still mention ollama.
+        legacy-ollama: "compat"
+    spec:
+      nodeSelector:
+        kuloko.io/gpu: "true"
+      runtimeClassName: nvidia
+      containers:
+        - name: llamacpp
+          # llama.cpp v1.0.0 (nightly build b12359). Pin deliberately — do not use floating :server-cuda.
+          image: ghcr.io/ggml-org/llama.cpp:server-cuda-v1.0.0-b12359-b1b770d
+          command: ["/bin/sh", "-c"]
+          args:
+            - >-
+              exec /app/llama-server
+              --models-dir /models
+              --host 0.0.0.0
+              --port 8080
+              --n-gpu-layers 99
+              --ctx-size ${LLAMA_CTX:-8192}
+              --parallel ${LLAMA_PARALLEL:-1}
+              --models-max ${LLAMA_MODELS_MAX:-2}
+              --cont-batching
+          ports:
+            - containerPort: 8080
+              name: openai
+          env:
+            - name: LLAMA_CTX
+              value: "8192"
+            - name: LLAMA_PARALLEL
+              value: "1"
+            - name: LLAMA_MODELS_MAX
+              value: "2"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests:
+              memory: "4Gi"
+              cpu: "100m"
+              nvidia.com/gpu: "1"
+            limits:
+              # Same guidance as the former Ollama pod: do not go below 16Gi on 14B-class GGUFs.
+              memory: "16Gi"
+              cpu: "4"
+              nvidia.com/gpu: "1"
+          volumeMounts:
+            - name: models
+              mountPath: /models
+        - name: ollama-compat
+          # Stdlib-only facade (no pip). Pin slim tag with the stack.
+          image: python:3.12-slim
+          command: ["python3", "/app/server.py"]
+          ports:
+            - containerPort: 11434
+              name: ollama-compat
+          env:
+            - name: LLAMACPP_URL
+              value: "http://127.0.0.1:8080"
+            - name: COMPAT_LISTEN_HOST
+              value: "0.0.0.0"
+            - name: COMPAT_LISTEN_PORT
+              value: "11434"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 11434
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 12
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "25m"
+            limits:
+              memory: "256Mi"
+              cpu: "500m"
+          volumeMounts:
+            - name: compat
+              mountPath: /app
+              readOnly: true
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: pvc-llamacpp
+        - name: compat
+          configMap:
+            name: llamacpp-compat
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llamacpp
+  namespace: rag
+  labels:
+    app: llamacpp
+spec:
+  type: ClusterIP
+  selector:
+    app: llamacpp
+  ports:
+    - name: openai
+      port: 8080
+      targetPort: 8080
+    - name: ollama-compat
+      port: 11434
+      targetPort: 11434
+
+---
+# Transitional DNS alias: existing flows/env still use http://ollama:11434.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  namespace: rag
+  labels:
+    app: llamacpp
+    legacy: ollama-alias
+spec:
+  type: ClusterIP
+  selector:
+    app: llamacpp
+  ports:
+    - name: ollama-compat
+      port: 11434
+      targetPort: 11434

@@ -96,17 +96,17 @@ spec:
                   key: bootstrap-api-key
                   optional: true
             - name: OLLAMA_BASE_URL
-              value: "http://ollama:11434"
+              value: "http://llamacpp:11434"
             - name: NODE_RED_INTERNAL_URL
               value: "http://node-red:1880"
             - name: QDRANT_BASE_URL
               value: "http://qdrant:6333"
             - name: OLLAMA_EMBED_MODEL
-              value: "nomic-embed-text:137m-v1.5-fp16"
+              value: "nomic-embed-text-v1.5.f16.gguf"
             - name: OLLAMA_CHAT_MODEL_GENERAL
-              value: "qwen2.5:14b-instruct-q4_K_M"
+              value: "Qwen2.5-14B-Instruct-Q4_K_M.gguf"
             - name: OLLAMA_CHAT_MODEL_PHI4
-              value: "phi4:14b-q4_K_M"
+              value: "Qwen2.5-14B-Instruct-Q4_K_M.gguf"
             # Bulk upload + SQLite WAL; 512Mi limit OOMKilled under ~3k-file batches.
             - name: NODE_OPTIONS
               value: "--max-old-space-size=1536"

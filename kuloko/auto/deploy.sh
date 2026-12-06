@@ -26,8 +26,8 @@ source "$SCRIPT_DIR/lib/cluster-runtime.sh"
 source "$SCRIPT_DIR/lib/ingress-vip.sh"
 # shellcheck source=lib/nvidia-gpu.sh
 source "$SCRIPT_DIR/lib/nvidia-gpu.sh"
-# shellcheck source=lib/ollama-models.sh
-source "$SCRIPT_DIR/lib/ollama-models.sh"
+# shellcheck source=lib/llamacpp-models.sh
+source "$SCRIPT_DIR/lib/llamacpp-models.sh"
 # shellcheck source=lib/node-red-flows-cm.sh
 source "$SCRIPT_DIR/lib/node-red-flows-cm.sh"
 # shellcheck source=lib/k3s-local-image.sh
@@ -168,7 +168,7 @@ _rag_mkdir() {
 }
 
 # Includes cxo-ui, kuloko-db + redis (control plane), prometheus + grafana (monitoring stack).
-_rag_top=(postgres ollama qdrant docling shared node-red cxo-ui kuloko-db redis prometheus grafana)
+_rag_top=(postgres llamacpp ollama qdrant docling shared node-red cxo-ui kuloko-db redis prometheus grafana)
 for _d in "${_rag_top[@]}"; do
   _rag_mkdir "${RAG_DATA_ROOT}/${_d}"
 done
@@ -215,7 +215,7 @@ ensure_appliance_tls "$REPO_ROOT"
 # 01-storage.yaml can recreate them (Bound PVs on a live stack are untouched).
 echo "  Checking static PVs (remove Released only)..."
 # pv-cxo-ui is created by 15-rag-ui-deploy.yaml; pv-prometheus / pv-grafana by 40-monitoring.yaml.
-STATIC_PVS=(pv-postgres pv-docling pv-node-red pv-ollama pv-qdrant pv-shared pv-cxo-ui pv-kuloko-db pv-redis pv-prometheus pv-grafana)
+STATIC_PVS=(pv-postgres pv-docling pv-node-red pv-llamacpp pv-qdrant pv-shared pv-cxo-ui pv-kuloko-db pv-redis pv-prometheus pv-grafana)
 for pv in "${STATIC_PVS[@]}"; do
   phase="$(kubectl get pv "$pv" -o jsonpath='{.status.phase}' 2>/dev/null || true)"
   if [[ "$phase" == "Released" ]]; then
@@ -241,13 +241,19 @@ kubectl apply -f "$SCRIPT_DIR/30-ingress.yaml"
 export RAG_DATA_ROOT="${RAG_DATA_ROOT:-/mnt/data}"
 export MIN_FREE_GB="${MIN_FREE_GB:-15}"
 
-# Ollama pod (auto/12-ollama.yaml; applied via kubectl set env)
-export OLLAMA_NUM_PARALLEL="${OLLAMA_NUM_PARALLEL:-6}"
+# llama.cpp pod (auto/12-llamacpp.yaml; applied via kubectl set env)
+# OLLAMA_* names are kept as aliases for model IDs / parallelism used by flows.
+export LLAMA_PARALLEL="${LLAMA_PARALLEL:-${OLLAMA_NUM_PARALLEL:-1}}"
+export OLLAMA_NUM_PARALLEL="${OLLAMA_NUM_PARALLEL:-$LLAMA_PARALLEL}"
+export LLAMA_CTX="${LLAMA_CTX:-${OLLAMA_NUM_CTX:-8192}}"
+export OLLAMA_NUM_CTX="${OLLAMA_NUM_CTX:-$LLAMA_CTX}"
+export LLAMA_MODELS_MAX="${LLAMA_MODELS_MAX:-2}"
+# Legacy Ollama knobs (ignored by llama.cpp; retained so old custom.conf does not break).
 export OLLAMA_MAX_QUEUE="${OLLAMA_MAX_QUEUE:-1024}"
 export OLLAMA_KEEP_ALIVE="${OLLAMA_KEEP_ALIVE:-30m}"
 
 # Query / generation (read by the checked-in Node-RED flow)
-export OLLAMA_NUM_CTX="${OLLAMA_NUM_CTX:-8192}"
+# OLLAMA_NUM_CTX exported above
 export QUERY_NUM_PREDICT="${QUERY_NUM_PREDICT:-200}"
 export QUERY_NUM_PREDICT_CODE="${QUERY_NUM_PREDICT_CODE:-1024}"
 export QUERY_MAX_CTX_CHARS="${QUERY_MAX_CTX_CHARS:-16000}"
@@ -357,11 +363,23 @@ export RETENTION_DAYS="${RETENTION_DAYS:-90}"
 export ENABLE_MONITORING="${ENABLE_MONITORING:-true}"
 export ENABLE_GITOPS="${ENABLE_GITOPS:-false}"
 
-# Ollama model tags (flows, rag-ui, ollama-pull job)
-export OLLAMA_EMBED_MODEL="${OLLAMA_EMBED_MODEL:-nomic-embed-text:137m-v1.5-fp16}"
-export OLLAMA_CHAT_MODEL_GENERAL="${OLLAMA_CHAT_MODEL_GENERAL:-qwen2.5:14b-instruct-q4_K_M}"
-export OLLAMA_CHAT_MODEL_PHI4="${OLLAMA_CHAT_MODEL_PHI4:-phi4:14b-q4_K_M}"
-export OLLAMA_CHAT_MODEL_CODE="${OLLAMA_CHAT_MODEL_CODE:-qwen2.5-coder:14b-instruct-q5_K_M}"
+# llama.cpp GGUF model IDs (filenames under /models). Flows still read OLLAMA_* names.
+export LLAMA_EMBED_GGUF="${LLAMA_EMBED_GGUF:-nomic-embed-text-v1.5.f16.gguf}"
+export LLAMA_EMBED_GGUF_URL="${LLAMA_EMBED_GGUF_URL:-https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/nomic-embed-text-v1.5.f16.gguf}"
+export LLAMA_EMBED_GGUF_MIN_BYTES="${LLAMA_EMBED_GGUF_MIN_BYTES:-200000000}"
+export LLAMA_CHAT_GGUF="${LLAMA_CHAT_GGUF:-Qwen2.5-14B-Instruct-Q4_K_M.gguf}"
+export LLAMA_CHAT_GGUF_URL="${LLAMA_CHAT_GGUF_URL:-https://huggingface.co/Qwen/Qwen2.5-14B-Instruct-GGUF/resolve/main/Qwen2.5-14B-Instruct-Q4_K_M.gguf}"
+export LLAMA_CHAT_GGUF_MIN_BYTES="${LLAMA_CHAT_GGUF_MIN_BYTES:-8000000000}"
+export OLLAMA_EMBED_MODEL="${OLLAMA_EMBED_MODEL:-$LLAMA_EMBED_GGUF}"
+export OLLAMA_CHAT_MODEL_GENERAL="${OLLAMA_CHAT_MODEL_GENERAL:-$LLAMA_CHAT_GGUF}"
+export OLLAMA_CHAT_MODEL_PHI4="${OLLAMA_CHAT_MODEL_PHI4:-$LLAMA_CHAT_GGUF}"
+export OLLAMA_CHAT_MODEL_CODE="${OLLAMA_CHAT_MODEL_CODE:-$LLAMA_CHAT_GGUF}"
+export IMAGE_VISION_GGUF="${IMAGE_VISION_GGUF:-}"
+export IMAGE_VISION_GGUF_URL="${IMAGE_VISION_GGUF_URL:-}"
+export IMAGE_VISION_MMPROJ_URL="${IMAGE_VISION_MMPROJ_URL:-}"
+if [[ -n "${IMAGE_VISION_GGUF}" ]]; then
+  export IMAGE_VISION_MODEL="${IMAGE_VISION_MODEL:-$IMAGE_VISION_GGUF}"
+fi
 
 # Document chunking (Docling markdown path)
 export INGEST_CHUNK_MAX_CHARS="${INGEST_CHUNK_MAX_CHARS:-2400}"
@@ -656,7 +674,7 @@ kubectl -n rag rollout status deployment/postgres --timeout=600s
 kuloko_deploy_data || exit 1
 
 # ── 5. Core services ──
-echo "[5/8] Deploying Qdrant, Ollama (GPU), Docling, Static-files, RAG UI (Next.js), Node-RED..."
+echo "[5/8] Deploying Qdrant, llama.cpp (GPU), Docling, Static-files, RAG UI (Next.js), Node-RED..."
 kubectl apply -f "$SCRIPT_DIR/11-qdrant.yaml"
 kubectl -n rag rollout status deployment/qdrant --timeout=120s
 kubectl -n rag delete job qdrant-init --ignore-not-found
@@ -680,24 +698,27 @@ if ! ensure_pre_ingest_ready rag 300; then
   echo "  ERROR: pre-ingest not ready — PDF profiling will fail (ENOTFOUND or timeout)."
   exit 1
 fi
-kubectl apply -f "$SCRIPT_DIR/12-ollama.yaml"
-kubectl -n rag set env deployment/ollama \
-  OLLAMA_NUM_PARALLEL="${OLLAMA_NUM_PARALLEL}" \
-  OLLAMA_MAX_QUEUE="${OLLAMA_MAX_QUEUE}" \
-  OLLAMA_KEEP_ALIVE="${OLLAMA_KEEP_ALIVE}" \
-  --containers=ollama
+kubectl -n rag delete deployment ollama --ignore-not-found
+kubectl -n rag delete job ollama-pull-models --ignore-not-found
+seed_llamacpp_compat_configmap "$REPO_ROOT" || exit 1
+kubectl apply -f "$SCRIPT_DIR/12-llamacpp.yaml"
+kubectl -n rag set env deployment/llamacpp \
+  LLAMA_CTX="${LLAMA_CTX}" \
+  LLAMA_PARALLEL="${LLAMA_PARALLEL}" \
+  LLAMA_MODELS_MAX="${LLAMA_MODELS_MAX}" \
+  --containers=llamacpp
 kubectl apply -f "$SCRIPT_DIR/13-docling.yaml"
 kubectl -n rag set env deployment/docling DOCLING_NUM_WORKERS="${DOCLING_NUM_WORKERS}" --containers=docling
 # CPU-only Docling replica: extra conversion throughput on idle cores (own
 # Service docling-cpu; Node-RED routes DOCLING_CPU_SHARE% of files to it).
 kubectl apply -f "$SCRIPT_DIR/13b-docling-cpu.yaml"
 kubectl -n rag set env deployment/docling-cpu DOCLING_NUM_WORKERS="${DOCLING_CPU_NUM_WORKERS}" --containers=docling-cpu
-# Bring GPU pods up one at a time. Parallel Recreate of ollama+docling on a
+# Bring GPU pods up one at a time. Parallel Recreate of llamacpp+docling on a
 # cold node often leaves Docling Pending / flapping until the deadline.
-echo "  Starting Ollama (GPU) before Docling..."
-kubectl -n rag rollout restart deployment/ollama
-if ! ensure_ollama_gpu_ready; then
-  echo "ERROR: Ollama GPU not ready — refusing to continue (Docling would also fail)."
+echo "  Starting llama.cpp (GPU) before Docling..."
+kubectl -n rag rollout restart deployment/llamacpp
+if ! ensure_llamacpp_gpu_ready; then
+  echo "ERROR: llama.cpp GPU not ready — refusing to continue (Docling would also fail)."
   exit 1
 fi
 echo "  Starting Docling (GPU)..."
@@ -720,9 +741,9 @@ if ! kubectl -n rag rollout status deployment/docling-cpu --timeout=1800s; then
   echo "  WARNING: docling-cpu not ready — GPU Docling still handles all conversions"
   echo "  (routing falls back per-file after convert ECONNREFUSED retries; set DOCLING_CPU_SHARE=0 to disable)."
 fi
-echo "  Pulling Ollama embed/chat models before ingest..."
-if ! pull_ollama_models_and_wait "$SCRIPT_DIR"; then
-  echo "ERROR: Ollama model pull failed — deploy will not continue."
+echo "  Pulling llama.cpp GGUF embed/chat models before ingest..."
+if ! pull_llamacpp_models_and_wait "$SCRIPT_DIR"; then
+  echo "ERROR: llama.cpp model pull failed — deploy will not continue."
   exit 1
 fi
 unload_ollama_chat_for_ingest
@@ -972,7 +993,7 @@ unset _bff_cb_url
 run_verify_ingest_stack
 verify_ingest_callback_from_nodered || exit 1
 
-echo "[post-deploy] Verifying Ollama /api/embed from node-red..."
+echo "[post-deploy] Verifying llama.cpp embed (Ollama-compat /api/embed) from node-red..."
 if ! kubectl -n rag exec deploy/node-red -- node -e "
   const model = process.env.OLLAMA_EMBED_MODEL || '${OLLAMA_EMBED_MODEL}';
   const timeoutMs = parseInt(process.env.OLLAMA_EMBED_TIMEOUT_MS || '300000', 10);
@@ -991,10 +1012,10 @@ if ! kubectl -n rag exec deploy/node-red -- node -e "
     console.log('embed dim=' + j.embeddings[0].length + ' model=' + model);
   }).catch((e) => { clearTimeout(t); console.error(e); process.exit(1); });
 " 2>/dev/null; then
-  echo "  ERROR: Ollama /api/embed smoke test failed — ingest will fail at embed stage."
+  echo "  ERROR: llama.cpp embed smoke test failed — ingest will fail at embed stage."
   exit 1
 fi
-echo "  OK: Ollama embed model responds from node-red."
+echo "  OK: llama.cpp embed model responds from node-red via ollama-compat."
 
 # ── 6. Ingress + GitOps ──
 echo "[6/8] Re-applying Traefik Ingress (idempotent) and GitOps CronJob..."
@@ -1112,14 +1133,14 @@ sudo chmod 644 /etc/cron.d/rag-maintenance
 unset _cron_user
 echo "  Backup target: ${BACKUP_ROOT} (run manually: BACKUP_ROOT=${BACKUP_ROOT} ./auto/backup.sh)"
 
-# ── 8. Ollama models (pulled earlier before ingest; confirm Job state) ──
-if [[ "${OLLAMA_SKIP_MODEL_PULL:-}" == "1" ]]; then
-  echo "[8/8] Ollama model pull skipped earlier (OLLAMA_SKIP_MODEL_PULL=1)."
-elif kubectl -n rag get job ollama-pull-models -o jsonpath='{.status.succeeded}' 2>/dev/null | grep -q '1'; then
-  echo "[8/8] Ollama models already pulled (ollama-pull-models succeeded)."
+# ── 8. llama.cpp GGUF models (pulled earlier before ingest; confirm Job state) ──
+if [[ "${LLAMACPP_SKIP_MODEL_PULL:-${OLLAMA_SKIP_MODEL_PULL:-}}" == "1" ]]; then
+  echo "[8/8] llama.cpp model pull skipped earlier (LLAMACPP_SKIP_MODEL_PULL/OLLAMA_SKIP_MODEL_PULL=1)."
+elif kubectl -n rag get job llamacpp-pull-models -o jsonpath='{.status.succeeded}' 2>/dev/null | grep -q '1'; then
+  echo "[8/8] llama.cpp models already pulled (llamacpp-pull-models succeeded)."
 else
-  echo "[8/8] Re-running Ollama model pull (prior Job missing or incomplete)..."
-  if ! pull_ollama_models_and_wait "$SCRIPT_DIR"; then
+  echo "[8/8] Re-running llama.cpp model pull (prior Job missing or incomplete)..."
+  if ! pull_llamacpp_models_and_wait "$SCRIPT_DIR"; then
     exit 1
   fi
 fi
@@ -1164,7 +1185,7 @@ else
   echo "  File share:   https://files.rag.local"
   echo "  Node-RED:     https://nodered.rag.local"
   echo "  Qdrant:       https://qdrant.rag.local"
-  echo "  Ollama:       https://ollama.rag.local  (requires the ollama-edge API key)"
+  echo "  llama.cpp:    https://ollama.rag.local  (Ollama-compat edge; requires the ollama-edge API key)"
   echo "  Docling:      https://docling.rag.local"
   echo ""
   echo "  ${INGRESS_HOST_IP}  query.rag.local files.rag.local nodered.rag.local qdrant.rag.local ollama.rag.local docling.rag.local"
@@ -1176,12 +1197,12 @@ else
   echo ""
 fi
 echo "Monitor with:   kubectl -n rag get pods -w"
-echo "Model pull log: kubectl -n rag logs -f job/ollama-pull-models"
+echo "Model pull log: kubectl -n rag logs -f job/llamacpp-pull-models"
 echo "GPU checks:     see auto/GPU-TROUBLESHOOTING.md"
 echo "Node-RED ingest: see auto/nodedeploy.md"
 echo "VS Code (LAN):  see vscxo.md"
 echo "  API key:  kubectl -n rag get secret developer-api -o jsonpath='{.data.bootstrap-api-key}' | base64 -d ; echo"
-echo "  Ollama edge key:  kubectl -n rag get secret ollama-edge -o jsonpath='{.data.api-key}' | base64 -d ; echo"
+echo "  llama.cpp edge key:  kubectl -n rag get secret ollama-edge -o jsonpath='{.data.api-key}' | base64 -d ; echo"
 if [[ -f "$REPO_ROOT/release/vscode/gbox2-vscode.vsix" ]]; then
   echo "  VSIX:     $REPO_ROOT/release/vscode/gbox2-vscode.vsix"
 else

@@ -97,9 +97,13 @@ spec:
             - name: SPARSE_EMBED_URL
               value: "http://sparse-embed.rag.svc.cluster.local:8080"
             - name: OLLAMA_CHAT_MODEL_GENERAL
-              value: "qwen2.5:14b-instruct-q4_K_M"
+              value: "Qwen2.5-14B-Instruct-Q4_K_M.gguf"
             - name: OLLAMA_CHAT_MODEL_PHI4
-              value: "phi4:14b-q4_K_M"
+              value: "Qwen2.5-14B-Instruct-Q4_K_M.gguf"
+            - name: OLLAMA_EMBED_MODEL
+              value: "nomic-embed-text-v1.5.f16.gguf"
+            - name: OLLAMA_BASE_URL
+              value: "http://llamacpp:11434"
             # Docling API (same namespace — short DNS name is enough in-cluster).
             - name: DOCLING_BASE_URL
               value: "http://docling:5001"

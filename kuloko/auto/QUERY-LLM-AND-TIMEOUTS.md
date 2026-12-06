@@ -13,9 +13,9 @@ The UI sends `vector_store` as `general` or `code`. The **extract query** functi
 
 Embeddings use `nomic-embed-text:137m-v1.5-fp16` (F16). See `NOTES.md` § AI Models for quant rationale on 24 GB GPU + Docling time-slicing.
 
-Models are pulled by `21-job-ollama-pull.yaml` (`ollama pull …`).
+GGUF models are downloaded by `21-job-llamacpp-pull.yaml` into `pvc-llamacpp`.
 
-## Ollama pod memory (`12-ollama.yaml`)
+## llama.cpp pod memory (`12-llamacpp.yaml`)
 
 The Ollama **container memory limit** is **not** GPU VRAM; it caps **host RAM** visible to the process. Large chat models still need enough **host** memory for the runner, mmap, and buffers. A very low limit (historically **4 Gi**) can cause OOM, thrashing, or bad CPU offload behavior on **14B**, which looks like a request that never completes.
 
@@ -66,7 +66,7 @@ This stack adds:
 On the cluster (paths relative to this repo’s `auto/` directory):
 
 ```bash
-kubectl apply -f 12-ollama.yaml
+kubectl apply -f 12-llamacpp.yaml
 kubectl -n rag rollout restart deployment/ollama
 
 kubectl apply -f 16-node-red.yaml

@@ -770,10 +770,11 @@ kubectl get nodes -o jsonpath='{.items[0].status.capacity.nvidia\.com/gpu}{"\n"}
 
 ### Quick sanity check against an existing workload (optional)
 
-After deploy, with Ollama running:
+After deploy, with llama.cpp running:
 
 ```
-kubectl -n rag exec deploy/ollama -- ollama run llama3.2 "say hello" --verbose 2>&1 | tail -10
+kubectl -n rag exec deploy/llamacpp -c ollama-compat -- python3 -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:11434/health').read().decode())"
+kubectl -n rag exec deploy/node-red -- wget -qO- http://llamacpp:8080/health
 ```
 
 ---
@@ -817,30 +818,37 @@ qmrestore /sdc2t/data/dump/vzdump-qemu-100-2026_12_06-06_53_38.vma.zst 100
 - datacenter -> cxoprox -> sdc2tfs -> backups 
 - vzdump-qemu-100-2026_12_06-06_53_38.vma_zst, notes: cxorke2 100 with rke2
 
-## LLM (12 GB GPU)
+## LLM (12 GB GPU) — llama.cpp 1.0
+
+Inference engine: **llama.cpp v1.0** (`ghcr.io/ggml-org/llama.cpp:server-cuda-v1.0.0-b12359-b1b770d`)
+in router mode with an Ollama-compat sidecar on `:11434` so existing RAG flows keep working.
 
 Chat model: **Google Gemma 4 12B IT QAT Q4_0** from Hugging Face
 [`google/gemma-4-12B-it-qat-q4_0-gguf`](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf)
 file `gemma-4-12b-it-qat-q4_0.gguf` (~6.98 GB). Context length **32768**.
 
 Do **not** download the similarly named assistant/MTP speculative-decoding
-add-on — that is not the main chat model. Prefer the HF `Q4_0` tag over the
-Ollama library `gemma4:12b-it-qat` tag (the library tag also ships a vision
-`mmproj`).
+add-on — that is not the main chat model.
 
-`auto/custom.conf` on branch `single` already sets:
+`auto/custom.conf` / `gpu-12gb` profile should set:
 
-- `OLLAMA_CHAT_MODEL_GENERAL=hf.co/google/gemma-4-12B-it-qat-q4_0-gguf:Q4_0`
-- `OLLAMA_NUM_CTX=32768` / `OLLAMA_NUM_PARALLEL=1`
-- Phi/code tags → same Gemma weights (avoids pulling extra 14B models)
+- `OLLAMA_CHAT_MODEL_GENERAL=gemma-4-12b-it-qat-q4_0.gguf` (GGUF filename = model id)
+- `LLAMA_CHAT_GGUF` / `LLAMA_CHAT_GGUF_URL` / `LLAMA_CHAT_GGUF_MIN_BYTES` for the pull Job
+- `LLAMA_CTX=32768` / `LLAMA_PARALLEL=1` / `LLAMA_MODELS_MAX=1`
+- Embed GGUF: `nomic-embed-text-v1.5.f16.gguf` (downloaded by `21-job-llamacpp-pull.yaml`)
+
+Models land on host path **`/mnt/data/llamacpp`** (`pvc-llamacpp`). Edge hostname stays
+`https://ollama.rag.local` (TLS SAN); backend Service is `llamacpp`.
 
 ## Deploy Kuloko
 
-On `cxorkes`, clone or copy this repo and use the **`single`** branch (single-node topology and defaults).
+On `cxorkes`, clone or copy this repo and use the **`llama`** branch for this stack
+(or merge it into your deploy branch). Do not deploy llama.cpp changes from `single`
+until that branch is updated.
 
 ```
 cd /path/to/rke2/kuloko
-git checkout single    # if not already on single
+git checkout llama
 ```
 
 Site overrides for this lab live in `auto/custom.conf` (GPU node, ingress VIP,

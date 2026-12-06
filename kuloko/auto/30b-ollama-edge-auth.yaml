@@ -1,7 +1,11 @@
 ###############################################
-# Published Ollama host. Every request is checked by kuloko-api before
-# Traefik forwards it to the Ollama Service. In-cluster callers keep using
-# http://ollama:11434 and do not present this key.
+# Published llama.cpp edge host (hostname kept as
+# ollama.rag.local for existing TLS SANs / clients).
+# Every request is checked by kuloko-api before Traefik
+# forwards it to the llamacpp Ollama-compat port.
+# In-cluster callers keep using http://ollama:11434
+# (Service alias) or http://llamacpp:11434 and do not
+# present this key.
 #
 # The key is Kubernetes secret ollama-edge / api-key, injected as
 # KULOKO_OLLAMA_EDGE_API_KEY. It is not the gbox2_ developer-api key.
@@ -44,6 +48,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: ollama
+                name: llamacpp
                 port:
                   number: 11434

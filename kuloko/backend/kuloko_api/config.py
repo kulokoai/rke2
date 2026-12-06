@@ -41,9 +41,10 @@ class Settings(BaseSettings):
     # value the flow and rag-ui already hold (INGESTION_CALLBACK_SECRET).
     ingestion_callback_secret: str | None = None
 
-    # Bearer token required on the published Ollama host (ollama.rag.local).
-    # Empty refuses every edge request. In-cluster http://ollama:11434 is
-    # unchanged. This is not the gbox2_ developer key.
+    # Bearer token required on the published llama.cpp edge host
+    # (hostname still ollama.rag.local for TLS SANs). Empty refuses every
+    # edge request. In-cluster http://ollama:11434 (compat alias) /
+    # http://llamacpp:11434 is unchanged. Not the gbox2_ developer key.
     ollama_edge_api_key: str = ""
 
     # Session policy (opaque tokens in Redis — decided architecture, not JWTs).
@@ -58,9 +59,11 @@ class Settings(BaseSettings):
     # kuloko-api; generation stays in the flow via /query-classified). Same
     # internal endpoints and model the flow itself uses.
     qdrant_url: str = "http://qdrant:6333"
-    ollama_url: str = "http://ollama:11434"
+    # Ollama-compat port on the llama.cpp pod (also aliased as Service ollama).
+    ollama_url: str = "http://llamacpp:11434"
     sparse_embed_url: str = "http://sparse-embed:8080"
-    embed_model: str = "nomic-embed-text:137m-v1.5-fp16"
+    # GGUF filename under /models (llama.cpp router model id).
+    embed_model: str = "nomic-embed-text-v1.5.f16.gguf"
     retrieval_top_k: int = 30       # per-collection hybrid limit (QDRANT_TOP_K parity)
     retrieval_merged_cap: int = 150  # cross-collection merge cap (flow parity)
     # Handoff context budget in chars of chunk text. The flow's 14b path runs

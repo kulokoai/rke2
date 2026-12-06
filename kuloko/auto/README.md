@@ -22,7 +22,7 @@ See **`DEPLOY.md`** for server vs workstation notes, **`GPU-TROUBLESHOOTING.md`*
 
 ## Site overrides (`auto/custom.conf`)
 
-Copy **`auto/custom.conf.example`** → **`auto/custom.conf`** on the deploy host and uncomment lines to override defaults. `deploy.sh` loads it automatically (command-line env still wins). Covers Ollama parallelism, `num_ctx`, query output limits, chat history, ingest tuning, Docling routing, backup location (`BACKUP_ROOT`), and nightly retention. See the example file for every key and a brief explanation.
+Copy **`auto/custom.conf.example`** → **`auto/custom.conf`** on the deploy host and uncomment lines to override defaults. `deploy.sh` loads it automatically (command-line env still wins). Covers llama.cpp parallelism / context (`LLAMA_PARALLEL`, `LLAMA_CTX`), GGUF model files, query output limits, chat history, ingest tuning, Docling routing, backup location (`BACKUP_ROOT`), and nightly retention. See the example file for every key and a brief explanation.
 
 ## Postgres credentials (`auto/02-secrets.yaml`)
 
@@ -56,13 +56,13 @@ automatically managed `kuloko-secrets` used by `kuloko-db`.
 | `10-postgres.yaml` | PostgreSQL |
 | `11-qdrant.yaml` | Qdrant |
 | `19-job-qdrant-init.yaml` | Collection + text index init |
-| `12-ollama.yaml` | Ollama (GPU, pinned image) |
+| `12-llamacpp.yaml` | llama.cpp 1.0 (GPU) + Ollama-compat facade |
 | `13-docling.yaml` | Docling (GPU, pinned image) |
 | `13b-docling-cpu.yaml` | Docling CPU replica (extra ingest throughput; `DOCLING_CPU_SHARE`) |
 | `14-static-files.yaml` | nginx file server |
 | `15-rag-ui-deploy.yaml` | CXO UI (Next.js, image built from `ui/`) |
 | `16-node-red.yaml` | Node-RED (flows from `appliance/ragtiny.json`) |
-| `21-job-ollama-pull.yaml` | Pull Ollama models |
+| `21-job-llamacpp-pull.yaml` | Download GGUF models for llama.cpp |
 | `30-ingress.yaml` | Traefik ingress (`.rag.local`) |
 | `31-gitops.yaml` | Optional CronJob (`ENABLE_GITOPS=true`) |
 | `40-monitoring.yaml` | Prometheus + Grafana (`ENABLE_MONITORING=true`, default) |
@@ -90,5 +90,5 @@ Host paths default under **`/mnt/data/`** (`RAG_DATA_ROOT`). See `01-storage.yam
 
 ```bash
 kubectl -n rag get pods -w
-kubectl -n rag logs -f job/ollama-pull-models
+kubectl -n rag logs -f job/llamacpp-pull-models
 ```

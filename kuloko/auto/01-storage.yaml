@@ -31,7 +31,7 @@ spec:
 apiVersion: v1
 kind: PersistentVolume
 metadata:
-  name: pv-ollama
+  name: pv-llamacpp
 spec:
   capacity:
     storage: 50Gi
@@ -39,7 +39,7 @@ spec:
   persistentVolumeReclaimPolicy: Retain
   storageClassName: local-storage
   hostPath:
-    path: /mnt/data/ollama
+    path: /mnt/data/llamacpp
     type: DirectoryOrCreate
 
 ---
@@ -154,7 +154,7 @@ spec:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: pvc-ollama
+  name: pvc-llamacpp
   namespace: rag
 spec:
   storageClassName: local-storage
@@ -162,7 +162,7 @@ spec:
   resources:
     requests:
       storage: 50Gi
-  volumeName: pv-ollama
+  volumeName: pv-llamacpp
 
 ---
 apiVersion: v1

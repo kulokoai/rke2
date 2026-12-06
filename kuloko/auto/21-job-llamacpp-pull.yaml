@@ -1,0 +1,57 @@
+###############################################
+# Download GGUF weights into pvc-llamacpp (/models).
+# Placeholders are substituted by lib/llamacpp-models.sh.
+###############################################
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: llamacpp-pull-models
+  namespace: rag
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: llamacpp-pull
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: llamacpp-pull
+          image: python:3.12-slim
+          command: ["python3", "-u", "/scripts/pull_models.py"]
+          env:
+            - name: LLAMA_EMBED_GGUF
+              value: "__LLAMA_EMBED_GGUF__"
+            - name: LLAMA_EMBED_GGUF_URL
+              value: "__LLAMA_EMBED_GGUF_URL__"
+            - name: LLAMA_EMBED_GGUF_MIN_BYTES
+              value: "__LLAMA_EMBED_GGUF_MIN_BYTES__"
+            - name: LLAMA_CHAT_GGUF
+              value: "__LLAMA_CHAT_GGUF__"
+            - name: LLAMA_CHAT_GGUF_URL
+              value: "__LLAMA_CHAT_GGUF_URL__"
+            - name: LLAMA_CHAT_GGUF_MIN_BYTES
+              value: "__LLAMA_CHAT_GGUF_MIN_BYTES__"
+            - name: IMAGE_INGEST_ENABLED
+              value: "__IMAGE_INGEST_ENABLED__"
+            - name: IMAGE_VISION_GGUF
+              value: "__IMAGE_VISION_GGUF__"
+            - name: IMAGE_VISION_GGUF_URL
+              value: "__IMAGE_VISION_GGUF_URL__"
+            - name: IMAGE_VISION_MMPROJ_URL
+              value: "__IMAGE_VISION_MMPROJ_URL__"
+            - name: MODELS_DIR
+              value: "/models"
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: pvc-llamacpp
+        - name: scripts
+          configMap:
+            name: llamacpp-pull-scripts

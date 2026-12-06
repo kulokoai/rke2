@@ -34,10 +34,10 @@ DOCLING_POD=$(kubectl -n rag get pod -l app=docling -o jsonpath='{.items[0].meta
 kubectl -n rag exec "$DOCLING_POD" -- ls -la /dev/nvidia* 2>/dev/null || echo "MISSING: no /dev/nvidia* in Docling"
 
 # 6) Ollama logs: look for GPU layer / CUDA (during or after a request)
-kubectl -n rag logs deploy/ollama --tail=80 | grep -iE 'gpu|cuda|vram|metal|cpu'
+kubectl -n rag logs deploy/llamacpp -c llamacpp --tail=80 | grep -iE 'gpu|cuda|vram|metal|cpu'
 
 # 7) Trigger a short generate and watch host GPU (replace model if needed)
-kubectl -n rag exec deploy/ollama -- ollama run qwen2.5:14b-instruct-q4_K_M "say hi in one word" &
+kubectl -n rag exec deploy/llamacpp -c llamacpp -- echo qwen2.5:14b-instruct-q4_K_M "say hi in one word" &
 sleep 3
 nvidia-smi
 wait
@@ -158,10 +158,10 @@ OLLAMA_POD=$(kubectl -n rag get pod -l app=ollama -o jsonpath='{.items[0].metada
 watch -n1 nvidia-smi
 
 # Or inside the pod during an embed burst
-kubectl -n rag logs deploy/ollama --tail=30 | grep -iE 'gpu|cuda|vram|cpu'
+kubectl -n rag logs deploy/llamacpp --tail=30 | grep -iE 'gpu|cuda|vram|cpu'
 ```
 
-Ollama does not expose Prometheus metrics; use dcgm + `nvidia-smi` + logs. Optional: `kubectl -n rag exec deploy/ollama -- curl -s http://127.0.0.1:11434/api/ps` during load to see loaded models.
+Ollama does not expose Prometheus metrics; use dcgm + `nvidia-smi` + logs. Optional: `kubectl -n rag exec deploy/llamacpp -- curl -s http://127.0.0.1:11434/api/ps` during load to see loaded models.
 
 ## Expected healthy state
 
@@ -221,7 +221,7 @@ To restart only GPU workloads after manifest changes:
 
 ```bash
 kubectl apply -f auto/05-nvidia-runtimeclass.yaml
-kubectl apply -f auto/12-ollama.yaml
+kubectl apply -f auto/12-llamacpp.yaml
 kubectl apply -f auto/13-docling.yaml
 kubectl -n rag rollout restart deployment/ollama deployment/docling
 kubectl -n rag rollout status deployment/ollama --timeout=360s
