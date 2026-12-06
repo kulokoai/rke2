@@ -58,6 +58,8 @@ if [[ -n "${RAG_PROFILE:-}" ]]; then
   rag_load_custom_conf "$RAG_PROFILE_CONF"
 fi
 OFFLINE_LIB="${REPO_ROOT}/offline/lib.sh"
+# shellcheck source=lib/vscode-artifacts.sh
+source "$SCRIPT_DIR/lib/vscode-artifacts.sh"
 # shellcheck source=lib/prep-runtime-check.sh
 source "$SCRIPT_DIR/lib/prep-runtime-check.sh"
 if [[ -f "$OFFLINE_LIB" ]]; then
