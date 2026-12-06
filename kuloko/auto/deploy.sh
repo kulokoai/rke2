@@ -489,9 +489,7 @@ if [[ "$_UI_BUILD" == "1" ]]; then
   RAG_UI_BUILD_ID="${_UI_GIT_SHA}${_UI_GIT_DIRTY}"
   echo "  UI build id: ${RAG_UI_BUILD_ID} (commit + dirty flag)"
   ensure_docker_base_images "$UI_DIR/Dockerfile"
-  # --network=host: same outbound path as host curl (docker bridge often ETIMEDOUT to npm).
   sudo docker build \
-    --network=host \
     --build-arg "RAG_UI_BUILD_ID=${RAG_UI_BUILD_ID}" \
     --build-arg "NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES=${NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES}" \
     --build-arg "NEXT_PUBLIC_CHAT_HISTORY_USER_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_USER_CHARS}" \
