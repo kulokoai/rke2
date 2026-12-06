@@ -1,5 +1,7 @@
 # ── Stage 1: install dependencies ──────────────────────────────────────────
-FROM node:22-alpine AS deps
+# bookworm (glibc), not alpine (musl): on cxorkes, host curl fetches npm
+# tarballs fine but alpine+pnpm ETIMEDOUT on the same URLs (observed).
+FROM node:22-bookworm-slim AS deps
 WORKDIR /app
 # Pin pnpm: 10.x line keeps lockfile v9 + legacy settings compatibility.
 # pnpm 11 moves settings to pnpm-workspace.yaml/config.yaml (breaking).
@@ -8,7 +10,7 @@ COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --ignore-scripts=false
 
 # ── Stage 2: build ──────────────────────────────────────────────────────────
-FROM node:22-alpine AS builder
+FROM node:22-bookworm-slim AS builder
 WORKDIR /app
 ARG RAG_UI_BUILD_ID=unknown
 ARG NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES=6
@@ -32,7 +34,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build
 
 # ── Stage 3: production runner ──────────────────────────────────────────────
-FROM node:22-alpine AS runner
+FROM node:22-bookworm-slim AS runner
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.33.4 --activate
 ARG RAG_UI_BUILD_ID=unknown
@@ -42,7 +44,7 @@ ENV HOSTNAME=0.0.0.0
 ENV RAG_UI_BUILD_ID=${RAG_UI_BUILD_ID}
 ENV NEXT_TELEMETRY_DISABLED=1
 
-RUN addgroup -S nodejs && adduser -S nextjs -G nodejs
+RUN groupadd --system nodejs && useradd --system --gid nodejs --create-home nextjs
 
 # Built app + full node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/.next ./.next
