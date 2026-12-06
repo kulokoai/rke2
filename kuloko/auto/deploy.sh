@@ -621,6 +621,9 @@ fi
 # Driver + toolkit + containerd nvidia runtime are host setup (docs/rke2install.md).
 # deploy.sh only verifies that and applies RuntimeClass / device-plugin manifests.
 echo "[3/8] Verifying NVIDIA host setup and applying device plugin..."
+if ! cluster_wait_api 300; then
+  exit 1
+fi
 if ! configure_nvidia_for_k3s "$SCRIPT_DIR"; then
   echo "ERROR: NVIDIA not ready — complete docs/rke2install.md § Nvidia support, then re-run."
   exit 1
@@ -628,6 +631,9 @@ fi
 
 # ── 4. Database ──
 echo "[4/8] Deploying PostgreSQL..."
+if ! cluster_wait_api 300; then
+  exit 1
+fi
 kubectl apply -f "$SCRIPT_DIR/10-postgres.yaml"
 echo "  Waiting for postgres to become ready..."
 kubectl -n rag rollout status deployment/postgres --timeout=600s

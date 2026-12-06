@@ -110,16 +110,14 @@ cluster_wait_api() {
       echo "  Kubernetes API is up."
       return 0
     fi
-    # If rke2-server is inactive, try one restart mid-wait.
-    if ((restarted == 0)) && ((t >= 30)); then
-      if [[ "$(cluster_runtime_kind)" == "rke2" ]] \
-        && ! systemctl is-active --quiet rke2-server 2>/dev/null; then
-        echo "  rke2-server not active — restarting..."
+    # One restart if API stays refused (inactive or wedged after image imports).
+    if ((restarted == 0)) && ((t >= 45)); then
+      if [[ "$(cluster_runtime_kind)" == "rke2" ]]; then
+        echo "  API still down after ${t}s — restarting rke2-server..."
         sudo systemctl restart rke2-server || true
         restarted=1
-      elif [[ "$(cluster_runtime_kind)" == "k3s" ]] \
-        && ! systemctl is-active --quiet k3s 2>/dev/null; then
-        echo "  k3s not active — restarting..."
+      elif [[ "$(cluster_runtime_kind)" == "k3s" ]]; then
+        echo "  API still down after ${t}s — restarting k3s..."
         sudo systemctl restart k3s || true
         restarted=1
       fi

@@ -78,6 +78,9 @@ ensure_docling_ready() {
   fi
 
   for attempt in 1 2; do
+    if declare -F cluster_wait_api >/dev/null 2>&1; then
+      cluster_wait_api 300 || return 1
+    fi
     _prune_docling_admission_errors
 
     reason="$(kubectl -n rag get deployment docling \
@@ -90,9 +93,14 @@ ensure_docling_ready() {
 
     # RuntimeClass must exist before a pod with runtimeClassName: nvidia can admit.
     if ! kubectl get runtimeclass nvidia >/dev/null 2>&1; then
-      echo "  ERROR: RuntimeClass/nvidia missing — applying auto/05-nvidia-runtimeclass.yaml"
+      echo "  RuntimeClass/nvidia missing — applying auto/05-nvidia-runtimeclass.yaml"
       if [[ -n "${SCRIPT_DIR:-}" && -f "${SCRIPT_DIR}/05-nvidia-runtimeclass.yaml" ]]; then
-        kubectl apply -f "${SCRIPT_DIR}/05-nvidia-runtimeclass.yaml"
+        if declare -F cluster_wait_api >/dev/null 2>&1; then
+          cluster_wait_api 180 || return 1
+        fi
+        kubectl apply --validate=false -f "${SCRIPT_DIR}/05-nvidia-runtimeclass.yaml" \
+          || kubectl apply -f "${SCRIPT_DIR}/05-nvidia-runtimeclass.yaml" \
+          || return 1
       else
         return 1
       fi

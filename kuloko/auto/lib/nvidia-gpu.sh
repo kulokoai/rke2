@@ -118,6 +118,9 @@ configure_nvidia_for_k3s() {
   fi
 
   echo "  [nvidia] Applying RuntimeClass + device plugin..."
+  if declare -F cluster_wait_api >/dev/null 2>&1; then
+    cluster_wait_api 300 || return 1
+  fi
   kubectl apply -f "${script_dir}/05-nvidia-runtimeclass.yaml"
   kubectl apply -f "${script_dir}/06-nvidia-device-plugin.yaml"
   # Device plugin must use the nvidia runtime (DaemonSet sets runtimeClassName).
