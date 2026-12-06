@@ -53,6 +53,14 @@ build_import_k3s_image() {
   local runtime_label
   runtime_label="$(cluster_runtime_kind)"
 
+  # Redeploy thrash: multi-GB rebuild/import was taking rke2-server to ~20Gi and
+  # dropping the API. Skip when the image is already in containerd.
+  if [[ "${CLUSTER_FORCE_IMAGE_IMPORT:-0}" != "1" ]] && k3s_local_image_exists "$image_tag"; then
+    echo "  Image already in ${runtime_label} containerd: $image_tag (skip build/import)"
+    echo "  Set CLUSTER_FORCE_IMAGE_IMPORT=1 to rebuild."
+    return 0
+  fi
+
   if [[ -f "$dockerfile" && -x "$(command -v docker || true)" ]]; then
     ensure_docker_base_images "$dockerfile"
     echo "  Building ${image_tag} from ${context_dir}"

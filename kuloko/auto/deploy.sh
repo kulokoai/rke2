@@ -81,6 +81,15 @@ if ! ensure_cluster_kubeconfig; then
   exit 1
 fi
 echo "  runtime=${CLUSTER_KIND}  KUBECONFIG=${KUBECONFIG}"
+# Refuse to proceed while rke2-server is still activating / API refused.
+if ! cluster_wait_api 600; then
+  exit 1
+fi
+# Pin imagePullPolicy:Never workloads to this node (peer sync is off by default).
+_builder="$(hostname -s 2>/dev/null || hostname)"
+kubectl label node "$_builder" kuloko.io/local-images=true --overwrite 2>/dev/null \
+  || echo "  WARNING: could not label ${_builder} kuloko.io/local-images=true"
+unset _builder
 ensure_rag_data_root_link
 
 ###############################################

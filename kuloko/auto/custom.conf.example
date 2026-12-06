@@ -35,6 +35,12 @@
 # INGRESS_VIP=192.168.50.110
 # INGRESS_VIP=off
 
+# Multi-node local images: peer sync is OFF by default (was OOMing/wedging rke2 on
+# 24Gi boxes). Never-pull pods pin to kuloko.io/local-images=true (deploy host).
+# CLUSTER_IMAGE_SYNC=1
+# Force docker rebuild+import even when the tag is already in containerd:
+# CLUSTER_FORCE_IMAGE_IMPORT=1
+
 
 # ── Ollama (GPU pod) ─────────────────────────────────────────────────────────
 

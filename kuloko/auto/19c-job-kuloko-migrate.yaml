@@ -19,6 +19,9 @@ spec:
       # k8s injects KULOKO_DB_PORT=tcp://<ip>:5432 for the `kuloko-db` Service, which
       # collides with Settings.db_port (env_prefix KULOKO_). Disable service links.
       enableServiceLinks: false
+      # Local image lives on the deploy/builder node (CLUSTER_IMAGE_SYNC defaults off).
+      nodeSelector:
+        kuloko.io/local-images: "true"
       containers:
         - name: migrate
           image: kuloko-api:latest

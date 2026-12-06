@@ -149,6 +149,11 @@ _cluster_sync_image_tar_to_peers() {
   local src="$1"
   local safe="$2"
   local expect_tag="${3:-}"
+  # Default OFF: multi-GB peer sync was knocking rke2-server (~20Gi) over on a 23Gi VM.
+  # Set CLUSTER_IMAGE_SYNC=1 to enable. Otherwise pin Never-pull pods to the builder node.
+  if [[ "${CLUSTER_IMAGE_SYNC:-0}" != "1" ]]; then
+    return 0
+  fi
   local kind images_dir
   kind="$(cluster_runtime_kind)"
   images_dir="$(_cluster_agent_images_dir)" || return 0
@@ -319,6 +324,16 @@ cluster_ctr_images_import() {
   size_h="$(sudo du -h "$src" 2>/dev/null | awk '{print $1}')"
   echo "  Image tar ${size_h:-?} → containerd${expect_tag:+ (expect ${expect_tag})}"
 
+  # Skip re-import when the tag is already present (redeploys were thrashing rke2).
+  if [[ -n "$expect_tag" && "${CLUSTER_FORCE_IMAGE_IMPORT:-0}" != "1" ]] \
+    && _cluster_wait_containerd 30 && _cluster_image_present "$expect_tag"; then
+    echo "  Image already in containerd: $expect_tag (skip import; CLUSTER_FORCE_IMAGE_IMPORT=1 to force)"
+    if ((own_tmp)); then
+      rm -f "$tmp" 2>/dev/null || sudo rm -f "$tmp" 2>/dev/null || true
+    fi
+    return 0
+  fi
+
   if images_dir="$(_cluster_agent_images_dir)"; then
     sudo mkdir -p "$images_dir"
     # Enable k3s/rke2 import cache file when supported (skips unchanged tars on restart).
@@ -457,6 +472,8 @@ ensure_traefik_ingress() {
   local kind
   kind="$(cluster_runtime_kind)"
 
+  cluster_wait_api 300 || return 1
+
   if kubectl get ingressclass traefik &>/dev/null \
     && kubectl get crd middlewares.traefik.io &>/dev/null 2>/dev/null; then
     echo "  Traefik IngressClass + CRDs present."
@@ -478,7 +495,10 @@ ensure_traefik_ingress() {
   fi
 
   if [[ -f "${script_dir}/04-traefik-rke2.yaml" ]]; then
-    kubectl apply -f "${script_dir}/04-traefik-rke2.yaml"
+    # --validate=false: openapi fetch fails if API is still settling after restart.
+    kubectl apply --validate=false -f "${script_dir}/04-traefik-rke2.yaml" \
+      || kubectl apply -f "${script_dir}/04-traefik-rke2.yaml" \
+      || return 1
   else
     echo "ERROR: missing ${script_dir}/04-traefik-rke2.yaml" >&2
     return 1
