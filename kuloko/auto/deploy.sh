@@ -498,6 +498,37 @@ if [[ "$_UI_BUILD" == "1" ]]; then
     RAG_UI_BUILD_ID="${_UI_GIT_SHA}${_UI_GIT_DIRTY}"
     echo "  UI build id: ${RAG_UI_BUILD_ID} (commit + dirty flag)"
     ensure_docker_base_images "$UI_DIR/Dockerfile"
+    # Prefetch lockfile packages into ui/.pnpm-fetch-store with host networking
+    # + IPv4-first (AAAA timeouts commonly cause mass ETIMEDOUT to npm). The
+    # Dockerfile then prefers an offline install from that store.
+    mkdir -p "$UI_DIR/.pnpm-fetch-store"
+    echo "  Prefetching UI npm packages (pnpm fetch, --network=host, IPv4-first)..."
+    echo "  Probe IPv4: $(curl -4 -I -sS --max-time 15 https://registry.npmjs.org/ 2>&1 | head -1 || true)"
+    echo "  Probe IPv6: $(curl -6 -I -sS --max-time 5 https://registry.npmjs.org/ 2>&1 | head -1 || true)"
+    _UI_FETCH_OK=0
+    for _UI_FETCH_ATTEMPT in 1 2 3 4 5 6 7 8; do
+      if sudo docker run --rm --network=host \
+          -e NODE_OPTIONS=--dns-result-order=ipv4first \
+          -e npm_config_fetch_retries=10 \
+          -e npm_config_fetch_retry_mintimeout=20000 \
+          -e npm_config_fetch_retry_maxtimeout=180000 \
+          -e npm_config_fetch_timeout=600000 \
+          -e npm_config_maxsockets=1 \
+          -v "$UI_DIR:/app" \
+          -v "$UI_DIR/.pnpm-fetch-store:/pnpm/store" \
+          -w /app \
+          node:22-alpine \
+          sh -c 'corepack enable && corepack prepare pnpm@10.33.4 --activate && pnpm config set store-dir /pnpm/store && pnpm fetch'; then
+        _UI_FETCH_OK=1
+        echo "  pnpm fetch OK (attempt ${_UI_FETCH_ATTEMPT}/8)."
+        break
+      fi
+      echo "  WARNING: pnpm fetch failed (attempt ${_UI_FETCH_ATTEMPT}/8) — registry.npmjs.org ETIMEDOUT; retrying..."
+      sleep $((_UI_FETCH_ATTEMPT * 20))
+    done
+    if [[ "$_UI_FETCH_OK" != "1" ]]; then
+      echo "  WARNING: pnpm fetch did not complete — docker build will try online install with retries."
+    fi
     # --network=host: docker bridge DNS/MTU often cannot reach registry.npmjs.org
     # on this lab while the host can. Keeps the whole path on Ubuntu/deploy.sh.
     _UI_OK=0
@@ -515,17 +546,17 @@ if [[ "$_UI_BUILD" == "1" ]]; then
         break
       fi
       echo "  WARNING: UI docker build failed (attempt ${_UI_ATTEMPT}/3) — usually registry.npmjs.org ETIMEDOUT."
-      echo "  Probe: curl -I --max-time 20 https://registry.npmjs.org/"
+      echo "  Probe: curl -4 -I --max-time 20 https://registry.npmjs.org/"
       sleep $((_UI_ATTEMPT * 30))
     done
     if [[ "$_UI_OK" != "1" ]]; then
       echo "ERROR: UI docker build failed after 3 attempts (pnpm → registry.npmjs.org)."
       echo "  Confirm outbound HTTPS from this host, then: CLUSTER_FORCE_IMAGE_IMPORT=1 ./auto/deploy.sh"
-      echo "  Probe: curl -I --max-time 20 https://registry.npmjs.org/"
-      unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD _UI_OK _UI_ATTEMPT
+      echo "  Probe: curl -4 -I --max-time 20 https://registry.npmjs.org/"
+      unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD _UI_OK _UI_ATTEMPT _UI_FETCH_OK _UI_FETCH_ATTEMPT
       exit 1
     fi
-    unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_OK _UI_ATTEMPT
+    unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_OK _UI_ATTEMPT _UI_FETCH_OK _UI_FETCH_ATTEMPT
     echo "  Importing image into ${CLUSTER_KIND} containerd..."
     sudo docker save ragtiny-ui:latest | cluster_ctr_images_import - "ragtiny-ui:latest"
     echo "  Image ready: ragtiny-ui:latest"

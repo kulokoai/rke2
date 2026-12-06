@@ -3,3 +3,6 @@ node_modules
 coverage
 .env.local
 dist
+# Populated on the appliance by deploy.sh (pnpm fetch); never commit package blobs.
+.pnpm-fetch-store/*
+!.pnpm-fetch-store/.gitkeep
