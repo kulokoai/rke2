@@ -109,8 +109,7 @@ rag_ui_prefetch_store() {
   for attempt in 1 2 3 4 5; do
     if (
       cd "$ui_dir" || exit 1
-      "$pnpm_bin" config set store-dir "$store_dir"
-      "$pnpm_bin" fetch
+      "$pnpm_bin" fetch --store-dir "$store_dir"
     ); then
       return 0
     fi
@@ -167,11 +166,20 @@ ensure_rag_ui_image() {
 
   src_hash="$(rag_ui_source_fingerprint "$ui_dir")"
   last_hash="$(cat "$stamp_file" 2>/dev/null || true)"
-  if [[ "${CLUSTER_FORCE_IMAGE_IMPORT:-0}" != "1" ]] \
-      && k3s_local_image_exists "ragtiny-ui:latest" \
-      && [[ -n "$src_hash" && "$src_hash" == "$last_hash" ]]; then
-    echo "  ragtiny-ui:latest up to date (source fingerprint unchanged) — skip"
-    return 0
+  sudo mkdir -p "$stamp_dir"
+  # Idempotent skip (same as historical k3s behaviour): image already present and
+  # either fingerprint matches, or no stamp yet (adopt the running image).
+  if [[ "${CLUSTER_FORCE_IMAGE_IMPORT:-0}" != "1" ]] && k3s_local_image_exists "ragtiny-ui:latest"; then
+    if [[ -z "$last_hash" ]]; then
+      echo "  ragtiny-ui:latest already in ${CLUSTER_KIND} containerd — recording fingerprint, skip rebuild"
+      sudo tee "$stamp_file" >/dev/null <<<"$src_hash"
+      return 0
+    fi
+    if [[ -n "$src_hash" && "$src_hash" == "$last_hash" ]]; then
+      echo "  ragtiny-ui:latest up to date — skip"
+      return 0
+    fi
+    echo "  UI sources changed since last build — rebuilding"
   fi
 
   lock_hash="$(rag_ui_lockfile_hash "$ui_dir")"
