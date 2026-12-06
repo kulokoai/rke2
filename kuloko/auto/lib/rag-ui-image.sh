@@ -67,37 +67,22 @@ rag_ui_pick_registry() {
 
 rag_ui_prefetch_store() {
   local ui_dir="$1" store_dir="$2" registry="$3"
-  local attempt
-  # Host curl can fetch yarnpkg tarballs; Alpine/musl inside docker often
-  # ETIMEDOUT on the same URLs (IPv6 happy-eyeballs). Prefetch on the Ubuntu
-  # host (glibc) — same network stack as the working curl -4 test.
+  local attempt deploy_user deploy_group
+  # Prefetch on the Ubuntu host (same stack as working curl). Store must be
+  # owned by the deploy user — earlier sudo/docker runs left root-owned trees
+  # and pnpm then fails with EACCES creating project symlinks.
   echo "  Prefetching UI packages into ${store_dir} via ${registry} (host pnpm)..."
+  deploy_user="$(id -un)"
+  deploy_group="$(id -gn)"
   sudo mkdir -p "$store_dir"
-  sudo chmod 777 "$store_dir" 2>/dev/null || true
+  sudo chown -R "${deploy_user}:${deploy_group}" "$store_dir"
 
   if ! ensure_host_nodejs; then
     echo "  ERROR: host Node.js required to prefetch UI packages."
     return 1
   fi
-  # Match ui/Dockerfile pnpm pin. corepack often needs root to write the shim;
-  # fall back to npm -g (same registry the host curl test already reached).
-  local pnpm_bin=""
-  if command -v pnpm >/dev/null 2>&1; then
-    pnpm_bin="$(command -v pnpm)"
-  else
-    sudo corepack enable >/dev/null 2>&1 || true
-    if sudo corepack prepare pnpm@10.33.4 --activate 2>/dev/null \
-        && command -v pnpm >/dev/null 2>&1; then
-      pnpm_bin="$(command -v pnpm)"
-    elif sudo npm install -g pnpm@10.33.4; then
-      pnpm_bin="$(command -v pnpm)"
-    else
-      echo "  ERROR: could not install pnpm@10.33.4 (corepack and npm -g both failed)."
-      return 1
-    fi
-  fi
-  echo "  using ${pnpm_bin} ($("$pnpm_bin" -v))"
-
+  # Pin pnpm 10.33.4 via npm exec (avoids corepack activating random majors
+  # and writing into /usr). Matches ui/package.json packageManager.
   export NODE_OPTIONS="${NODE_OPTIONS:-} --dns-result-order=ipv4first"
   export npm_config_registry="$registry"
   export npm_config_fetch_retries=5
@@ -105,11 +90,14 @@ rag_ui_prefetch_store() {
   export npm_config_fetch_retry_maxtimeout=120000
   export npm_config_fetch_timeout=300000
   export npm_config_maxsockets=1
+  export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
   for attempt in 1 2 3 4 5; do
     if (
       cd "$ui_dir" || exit 1
-      "$pnpm_bin" fetch --store-dir "$store_dir"
+      # Re-assert ownership each attempt (failed root runs can recreate root files).
+      sudo chown -R "${deploy_user}:${deploy_group}" "$store_dir"
+      npm exec --yes --package=pnpm@10.33.4 -- pnpm fetch --store-dir "$store_dir"
     ); then
       return 0
     fi
