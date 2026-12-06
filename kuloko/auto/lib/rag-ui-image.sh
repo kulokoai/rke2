@@ -76,14 +76,27 @@ rag_ui_prefetch_store() {
   sudo chmod 777 "$store_dir" 2>/dev/null || true
 
   if ! ensure_host_nodejs; then
-    echo "  ERROR: host Node.js required to prefetch UI packages (Alpine docker fetch is unreliable here)."
+    echo "  ERROR: host Node.js required to prefetch UI packages."
     return 1
   fi
-  # Match ui/Dockerfile pnpm pin.
-  if ! corepack enable >/dev/null 2>&1 || ! corepack prepare pnpm@10.33.4 --activate; then
-    echo "  ERROR: corepack could not activate pnpm@10.33.4 on the host."
-    return 1
+  # Match ui/Dockerfile pnpm pin. corepack often needs root to write the shim;
+  # fall back to npm -g (same registry the host curl test already reached).
+  local pnpm_bin=""
+  if command -v pnpm >/dev/null 2>&1; then
+    pnpm_bin="$(command -v pnpm)"
+  else
+    sudo corepack enable >/dev/null 2>&1 || true
+    if sudo corepack prepare pnpm@10.33.4 --activate 2>/dev/null \
+        && command -v pnpm >/dev/null 2>&1; then
+      pnpm_bin="$(command -v pnpm)"
+    elif sudo npm install -g pnpm@10.33.4; then
+      pnpm_bin="$(command -v pnpm)"
+    else
+      echo "  ERROR: could not install pnpm@10.33.4 (corepack and npm -g both failed)."
+      return 1
+    fi
   fi
+  echo "  using ${pnpm_bin} ($("$pnpm_bin" -v))"
 
   export NODE_OPTIONS="${NODE_OPTIONS:-} --dns-result-order=ipv4first"
   export npm_config_registry="$registry"
@@ -96,8 +109,8 @@ rag_ui_prefetch_store() {
   for attempt in 1 2 3 4 5; do
     if (
       cd "$ui_dir" || exit 1
-      pnpm config set store-dir "$store_dir"
-      pnpm fetch
+      "$pnpm_bin" config set store-dir "$store_dir"
+      "$pnpm_bin" fetch
     ); then
       return 0
     fi
