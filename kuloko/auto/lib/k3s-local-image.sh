@@ -63,36 +63,55 @@ build_import_k3s_image() {
       echo "  ERROR: docker build failed for $image_tag ($context_dir)."
       if [[ "$tar_if_build_fails" == "1" && -n "$prebuilt_tar" && -f "$prebuilt_tar" ]]; then
         echo "  WARNING: importing ${prebuilt_tar} because the build failed. It is not this checkout."
-        cluster_ctr_images_import "$prebuilt_tar"
+        cluster_ctr_images_import "$prebuilt_tar" "$image_tag"
         echo "  Image ready: $image_tag"
         return 0
       fi
       return 1
     fi
     echo "  Importing $image_name into ${runtime_label} containerd..."
-    # Save to a tar first (not a pipe): large images reset the ctr gRPC stream.
-    local save_tmpdir save_tar
-    if [[ -n "${RAG_DATA_ROOT:-}" && -d "${RAG_DATA_ROOT}" ]]; then
-      save_tmpdir="${RAG_DATA_ROOT}/.ctr-import"
-    elif [[ -d /data ]]; then
-      save_tmpdir="/data/.ctr-import"
+    # Save to the RKE2/k3s agent/images drop dir when possible (avoids ctr gRPC
+    # crashes on large images and a second copy on disk).
+    local save_tar save_tmpdir safe
+    safe="$(printf '%s' "$image_tag" | tr '/:@' '____')"
+    if images_dir="$(_cluster_agent_images_dir 2>/dev/null)"; then
+      sudo mkdir -p "$images_dir"
+      save_tar="${images_dir}/kuloko-import-${safe}.tar"
+      echo "  docker save → ${save_tar}"
+      if ! sudo docker save -o "$save_tar" "$image_tag"; then
+        echo "  ERROR: docker save failed for $image_tag."
+        sudo rm -f "$save_tar" 2>/dev/null || true
+        return 1
+      fi
+      sudo touch "$save_tar"
+      # Import helper will see the file already in agent/images (same path) and wait.
+      if ! cluster_ctr_images_import "$save_tar" "$image_tag"; then
+        echo "  ERROR: failed to import $image_tag into ${runtime_label} containerd."
+        echo "  Check: df -h /var/lib/rancher ; sudo journalctl -u rke2-server -n 80 --no-pager | grep -i import"
+        return 1
+      fi
     else
-      save_tmpdir="/var/tmp"
-    fi
-    sudo mkdir -p "$save_tmpdir"
-    save_tar="$(sudo mktemp "${save_tmpdir}/docker-save.XXXXXX.tar")"
-    if ! sudo docker save -o "$save_tar" "$image_tag"; then
-      echo "  ERROR: docker save failed for $image_tag."
+      if [[ -n "${RAG_DATA_ROOT:-}" && -d "${RAG_DATA_ROOT}" ]]; then
+        save_tmpdir="${RAG_DATA_ROOT}/.ctr-import"
+      elif [[ -d /data ]]; then
+        save_tmpdir="/data/.ctr-import"
+      else
+        save_tmpdir="/var/tmp"
+      fi
+      sudo mkdir -p "$save_tmpdir"
+      save_tar="$(sudo mktemp "${save_tmpdir}/docker-save.XXXXXX.tar")"
+      if ! sudo docker save -o "$save_tar" "$image_tag"; then
+        echo "  ERROR: docker save failed for $image_tag."
+        sudo rm -f "$save_tar" 2>/dev/null || true
+        return 1
+      fi
+      if ! cluster_ctr_images_import "$save_tar" "$image_tag"; then
+        echo "  ERROR: failed to import $image_tag into ${runtime_label} containerd."
+        sudo rm -f "$save_tar" 2>/dev/null || true
+        return 1
+      fi
       sudo rm -f "$save_tar" 2>/dev/null || true
-      return 1
     fi
-    if ! cluster_ctr_images_import "$save_tar"; then
-      echo "  ERROR: failed to import $image_tag into ${runtime_label} containerd."
-      echo "  Check disk space on ${save_tmpdir} and containerd (${runtime_label}); retry deploy."
-      sudo rm -f "$save_tar" 2>/dev/null || true
-      return 1
-    fi
-    sudo rm -f "$save_tar" 2>/dev/null || true
     if ! k3s_local_image_exists "$image_tag"; then
       echo "  ERROR: $image_tag is not in ${runtime_label} containerd after import."
       cluster_ctr_images_ls_q | grep -F "$image_name" || true
@@ -105,7 +124,7 @@ build_import_k3s_image() {
   if [[ -f "$dockerfile" ]]; then
     if [[ -n "$prebuilt_tar" && -f "$prebuilt_tar" ]]; then
       echo "  WARNING: docker is not installed. Importing ${prebuilt_tar} instead of building ${image_tag} from ${context_dir}."
-      cluster_ctr_images_import "$prebuilt_tar"
+      cluster_ctr_images_import "$prebuilt_tar" "$image_tag"
       echo "  Image ready: $image_tag"
       return 0
     fi
@@ -119,7 +138,7 @@ build_import_k3s_image() {
 
   if [[ -n "$prebuilt_tar" && -f "$prebuilt_tar" ]]; then
     echo "  Dockerfile missing; using pre-built image: $prebuilt_tar"
-    cluster_ctr_images_import "$prebuilt_tar"
+    cluster_ctr_images_import "$prebuilt_tar" "$image_tag"
     echo "  Image ready: $image_tag"
     return 0
   fi

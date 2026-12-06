@@ -63,33 +63,68 @@ cluster_ctr() {
   return 1
 }
 
+_cluster_ctr_import_tmpdir() {
+  if [[ -n "${RAG_DATA_ROOT:-}" && -d "${RAG_DATA_ROOT}" ]]; then
+    printf '%s\n' "${RAG_DATA_ROOT}/.ctr-import"
+  elif [[ -d /data ]]; then
+    printf '%s\n' "/data/.ctr-import"
+  else
+    printf '%s\n' "/var/tmp"
+  fi
+}
+
+_cluster_agent_images_dir() {
+  case "$(cluster_runtime_kind)" in
+    rke2) printf '%s\n' "/var/lib/rancher/rke2/agent/images" ;;
+    k3s)  printf '%s\n' "/var/lib/rancher/k3s/agent/images" ;;
+    *)    return 1 ;;
+  esac
+}
+
+# Wait until containerd answers on the CRI socket (it often restarts after a bad ctr import).
+_cluster_wait_containerd() {
+  local timeout="${1:-90}"
+  local t=0
+  while ((t < timeout)); do
+    if cluster_ctr namespaces ls >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 2
+    t=$((t + 2))
+  done
+  echo "ERROR: containerd not responding on $(cluster_runtime_kind) socket after ${timeout}s." >&2
+  echo "  Check: sudo systemctl status rke2-server || sudo systemctl status k3s" >&2
+  echo "  Logs:  sudo journalctl -u rke2-server -n 80 --no-pager" >&2
+  return 1
+}
+
+_cluster_image_present() {
+  local tag="$1"
+  local listed
+  [[ -n "$tag" ]] || return 1
+  listed="$(cluster_ctr_images_ls_q)"
+  grep -qF -- "$tag" <<<"$listed"
+}
+
 # Import an OCI/docker tar into cluster containerd.
-# Streaming `docker save | ctr images import -` often dies mid-transfer on large
-# images (face-recognition, UI) with "connection reset by peer" / no EOF — buffer
-# stdin to a temp tar and import from disk, with retries.
+#
+# Prefer the distro agent/images drop directory (RKE2/k3s import the tar themselves).
+# Direct `ctr images import` over gRPC often resets / crashes containerd on multi-GB
+# images (face-recognition). Optional expect_tag: wait until that ref appears.
+#
+# Usage: cluster_ctr_images_import <tar|-> [expect_tag]
 cluster_ctr_images_import() {
-  # Usage: cluster_ctr_images_import [tar|-]
   local src="${1:--}"
+  local expect_tag="${2:-}"
   local tmp="" own_tmp=0
-  local attempts="${CLUSTER_CTR_IMPORT_ATTEMPTS:-3}"
-  local i rc=1
+  local images_dir dest safe wait_s size_h
 
   if [[ "$src" == "-" ]]; then
-    # Prefer the data disk when present (root can be tight during multi-GB imports).
-    local tmpdir="${TMPDIR:-}"
-    if [[ -z "$tmpdir" || ! -d "$tmpdir" ]]; then
-      if [[ -n "${RAG_DATA_ROOT:-}" && -d "${RAG_DATA_ROOT}" ]]; then
-        tmpdir="${RAG_DATA_ROOT}/.ctr-import"
-      elif [[ -d /data ]]; then
-        tmpdir="/data/.ctr-import"
-      else
-        tmpdir="/var/tmp"
-      fi
-    fi
+    local tmpdir
+    tmpdir="$(_cluster_ctr_import_tmpdir)"
     mkdir -p "$tmpdir" 2>/dev/null || sudo mkdir -p "$tmpdir"
     tmp="$(mktemp "${tmpdir}/ctr-import.XXXXXX.tar")"
     own_tmp=1
-    # sudo so the tar is readable by the later sudo ctr when stdin was root docker.
     if ! cat >"$tmp"; then
       echo "ERROR: failed to buffer image tar to ${tmp}" >&2
       rm -f "$tmp" 2>/dev/null || sudo rm -f "$tmp" 2>/dev/null || true
@@ -102,23 +137,97 @@ cluster_ctr_images_import() {
     echo "ERROR: image tar not found: $src" >&2
     return 1
   fi
+  if [[ ! -s "$src" ]]; then
+    echo "ERROR: image tar is empty: $src" >&2
+    return 1
+  fi
+  size_h="$(du -h "$src" 2>/dev/null | awk '{print $1}')"
+  echo "  Image tar ${size_h:-?} → containerd${expect_tag:+ (expect ${expect_tag})}"
 
+  if images_dir="$(_cluster_agent_images_dir)"; then
+    sudo mkdir -p "$images_dir"
+    # Enable k3s/rke2 import cache file when supported (skips unchanged tars on restart).
+    sudo touch "${images_dir}/.cache.json" 2>/dev/null || true
+    if [[ -n "$expect_tag" ]]; then
+      safe="$(printf '%s' "$expect_tag" | tr '/:@' '____')"
+    else
+      safe="image"
+    fi
+    dest="${images_dir}/kuloko-import-${safe}.tar"
+    echo "  Dropping tar for $(cluster_runtime_kind) agent import: ${dest}"
+    # Caller may have already saved into dest (same path) — do not cp onto self.
+    if [[ "$(readlink -f "$src" 2>/dev/null || realpath "$src" 2>/dev/null || echo "$src")" != \
+          "$(readlink -f "$dest" 2>/dev/null || realpath "$dest" 2>/dev/null || echo "$dest")" ]]; then
+      sudo cp -f "$src" "$dest"
+    fi
+    # Bump mtime so the agent watcher re-imports even if size matches a prior drop.
+    sudo touch "$dest"
+    if ((own_tmp)); then
+      rm -f "$tmp" 2>/dev/null || sudo rm -f "$tmp" 2>/dev/null || true
+      own_tmp=0
+    fi
+    _cluster_wait_containerd 90 || return 1
+
+    wait_s="${CLUSTER_CTR_IMPORT_WAIT_SEC:-900}"
+    if [[ -n "$expect_tag" ]]; then
+      echo "  Waiting up to ${wait_s}s for ${expect_tag} (RKE2/k3s imports from agent/images)..."
+      local t=0
+      while ((t < wait_s)); do
+        if _cluster_wait_containerd 10 && _cluster_image_present "$expect_tag"; then
+          echo "  Imported via agent/images: $expect_tag"
+          # Free disk after success (image layers live in content store).
+          sudo rm -f "$dest" 2>/dev/null || true
+          return 0
+        fi
+        sleep 5
+        t=$((t + 5))
+        if ((t % 60 == 0)); then
+          echo "  ... still waiting for ${expect_tag} (${t}s)"
+        fi
+      done
+      echo "ERROR: ${expect_tag} not in containerd after ${wait_s}s." >&2
+      echo "  Check agent import logs:" >&2
+      echo "    sudo journalctl -u rke2-server -n 100 --no-pager | grep -i import" >&2
+      echo "  Tar left at: $dest" >&2
+      return 1
+    fi
+    # No tag to wait on — give the agent a moment, then fall through to ctr verify-less success.
+    sleep 8
+    return 0
+  fi
+
+  # Fallback: ctr import from file (small images / unknown runtime).
+  _cluster_wait_containerd 60 || return 1
+  local attempts="${CLUSTER_CTR_IMPORT_ATTEMPTS:-3}" i rc=1
   for ((i = 1; i <= attempts; i++)); do
-    if cluster_ctr images import "$src"; then
-      rc=0
+    _cluster_wait_containerd 60 || return 1
+    rc=0
+    cluster_ctr images import --all-platforms --no-unpack "$src" || rc=$?
+    if [[ $rc -eq 0 ]]; then
+      if [[ -n "$expect_tag" ]]; then
+        cluster_ctr images unpack "$expect_tag" >/dev/null 2>&1 \
+          || cluster_ctr images unpack "docker.io/library/${expect_tag}" >/dev/null 2>&1 \
+          || true
+      fi
       break
     fi
-    rc=$?
     echo "  WARNING: ctr images import failed (attempt ${i}/${attempts}, exit ${rc})." >&2
     if ((i < attempts)); then
-      sleep $((i * 2))
+      sleep $((i * 5))
     fi
   done
 
   if ((own_tmp)); then
     rm -f "$tmp" 2>/dev/null || sudo rm -f "$tmp" 2>/dev/null || true
   fi
-  return "$rc"
+  if [[ $rc -ne 0 ]]; then
+    return "$rc"
+  fi
+  if [[ -n "$expect_tag" ]] && ! _cluster_image_present "$expect_tag"; then
+    echo "ERROR: ctr import reported OK but ${expect_tag} is not listed." >&2
+    return 1
+  fi
+  return 0
 }
 
 cluster_ctr_images_ls_q() {

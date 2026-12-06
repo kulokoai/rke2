@@ -443,7 +443,7 @@ if command -v docker &>/dev/null; then
 elif [[ -n "${RAG_UI_PREBUILT_TAR:-}" && -f "${RAG_UI_PREBUILT_TAR}" ]]; then
   echo "  WARNING: docker is not installed. Importing ${RAG_UI_PREBUILT_TAR}."
   echo "  That tar is not built from this checkout."
-  cluster_ctr_images_import "${RAG_UI_PREBUILT_TAR}"
+  cluster_ctr_images_import "${RAG_UI_PREBUILT_TAR}" "ragtiny-ui:latest"
   echo "  Image ready: ragtiny-ui:latest"
 elif [[ "${OFFLINE_DEPLOY:-}" == "1" ]]; then
   echo "ERROR: docker is required to build ragtiny-ui from this checkout, and no UI tar is available."
@@ -488,7 +488,7 @@ if [[ "$_UI_BUILD" == "1" ]]; then
     -t ragtiny-ui:latest "$UI_DIR/"
   unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD
   echo "  Importing image into ${CLUSTER_KIND} containerd..."
-  sudo docker save ragtiny-ui:latest | cluster_ctr_images_import -
+  sudo docker save ragtiny-ui:latest | cluster_ctr_images_import - "ragtiny-ui:latest"
   echo "  Image ready: ragtiny-ui:latest"
   # Build cache grows by hundreds of MB per rebuild; unchecked it fills the
   # root disk until kubelet image GC evicts ragtiny-ui:latest (which cannot
