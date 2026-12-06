@@ -198,11 +198,18 @@ vscode_npm_env() {
   export NPM_CONFIG_FUND=false
   export NPM_CONFIG_AUDIT=false
   export NPM_CONFIG_LOGLEVEL="${NPM_CONFIG_LOGLEVEL:-error}"
+  # Lab uplinks to registry.npmjs.org often ETIMEDOUT; that then surfaces as
+  # npm's bogus "Exit handler never called!". Give fetches more time/retries.
+  export npm_config_fetch_retries="${npm_config_fetch_retries:-5}"
+  export npm_config_fetch_retry_mintimeout="${npm_config_fetch_retry_mintimeout:-20000}"
+  export npm_config_fetch_retry_maxtimeout="${npm_config_fetch_retry_maxtimeout:-120000}"
+  export npm_config_fetch_timeout="${npm_config_fetch_timeout:-300000}"
+  export npm_config_maxsockets="${npm_config_maxsockets:-3}"
 }
 
 npm_install_quiet() {
-  # npm sometimes dies with "Exit handler never called!" (OOM, corrupt cache,
-  # half-written node_modules). Retry with a clean tree before failing deploy.
+  # npm sometimes dies with "Exit handler never called!" after registry
+  # ETIMEDOUT / corrupt cache / half-written node_modules. Retry with a clean tree.
   vscode_npm_env
   local attempt rc=1
   for attempt in 1 2 3; do
@@ -218,11 +225,13 @@ npm_install_quiet() {
     echo "  WARNING: npm install failed (attempt ${attempt}/3, exit ${rc}). Cleaning and retrying..." >&2
     rm -rf node_modules
     npm cache clean --force >/dev/null 2>&1 || true
-    sleep $((attempt * 2))
+    sleep $((attempt * 5))
   done
   echo "ERROR: npm install failed after 3 attempts in $(pwd)." >&2
-  echo "  Check: df -h . ; free -h ; tail -50 ~/.npm/_logs/*-debug-0.log" >&2
-  echo "  Then:  rm -rf node_modules && npm cache clean --force && npm ci" >&2
+  echo "  Cause is usually registry.npmjs.org timeouts (see ETIMEDOUT in ~/.npm/_logs)." >&2
+  echo "  Probe:  curl -I --max-time 20 https://registry.npmjs.org/" >&2
+  echo "  Retry:  rm -rf node_modules && npm cache clean --force && npm ci" >&2
+  echo "  Or skip VS Code kit for now: SKIP_VSCODE_ARTIFACTS=1 ./auto/deploy.sh" >&2
   return "$rc"
 }
 
