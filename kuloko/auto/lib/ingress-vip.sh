@@ -2,7 +2,7 @@
 # Ingress VIP (keepalived) for *.rag.local failover — applied by deploy.sh.
 # Idempotent: safe to re-run. One deploy configures every Ready node via DaemonSet.
 #
-# Default:  INGRESS_VIP=192.168.50.110
+# Default (single-node branch): INGRESS_VIP=192.168.50.111 (cxorkes node IP)
 # Disable:  INGRESS_VIP=off
 
 _ingress_vip_rag_hosts() {
@@ -219,24 +219,33 @@ EOF
 
 # Call from deploy.sh after Traefik / kubeconfig are available.
 ensure_ingress_vip() {
-  local vip="${INGRESS_VIP:-192.168.50.110}"
+  # single-node lab default = cxorkes node IP (no floating keepalived).
+  local vip="${INGRESS_VIP:-192.168.50.111}"
   case "${vip}" in
     off|OFF|0|false|FALSE|no|NO)
-      echo "  INGRESS_VIP=${vip} — skipping keepalived ingress VIP."
+      echo "  INGRESS_VIP=${vip} — skipping ingress VIP / hosts sync."
       export INGRESS_VIP=""
       return 0
       ;;
   esac
   export INGRESS_VIP="$vip"
 
-  echo "  [ingress-vip] Ensuring floating VIP ${vip} for *.rag.local..."
-
-  local peers
+  local peers peer_count=0
   peers="$(kubectl get nodes -o jsonpath='{range .items[*]}{range .status.addresses[?(@.type=="InternalIP")]}{.address}{"\n"}{end}{end}' 2>/dev/null | sort -u)"
   if [[ -z "$peers" ]]; then
     echo "ERROR: no node InternalIPs found; cannot configure ingress VIP peers." >&2
     return 1
   fi
+  peer_count="$(printf '%s\n' "$peers" | grep -c . || true)"
+
+  # Single node: just point *.rag.local at the node IP — no keepalived DaemonSet.
+  if [[ "$peer_count" -le 1 ]]; then
+    echo "  [ingress-vip] Single node — hosts → ${vip} (no keepalived)."
+    _ingress_vip_sync_hosts "$vip" || return 1
+    return 0
+  fi
+
+  echo "  [ingress-vip] Ensuring floating VIP ${vip} for *.rag.local..."
   echo "  Cluster node IPs:"
   echo "$peers" | sed 's/^/    /'
 

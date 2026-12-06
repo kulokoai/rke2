@@ -8,7 +8,7 @@ Deploy / update with:
 bash auto/deploy.sh
 ```
 
-On RKE2, `deploy.sh` installs Traefik (app Ingress + Middleware CRDs) and removes the default `rke2-ingress-nginx` if it would conflict on :80/:443. It also applies an idempotent keepalived DaemonSet for ingress VIP `192.168.50.110` (`INGRESS_VIP`, or `off` to skip) so `*.rag.local` fails over across nodes. Image import uses RKE2’s `ctr` against `/run/k3s/containerd/containerd.sock`. If the lab data disk is mounted at `/data`, deploy links `/mnt/data` → `/data` so checked-in PV hostPaths keep working.
+On RKE2, `deploy.sh` installs Traefik (app Ingress + Middleware CRDs) and removes the default `rke2-ingress-nginx` if it would conflict on :80/:443. Single-node (`single` branch / `docs/rkeonenode.md`): `INGRESS_VIP` defaults to `192.168.50.111` and only updates `/etc/hosts` (no keepalived). Multi-node: keepalived DaemonSet for a floating VIP when more than one Ready node. Image import uses RKE2’s `ctr` against `/run/k3s/containerd/containerd.sock`. If the lab data disk is mounted at `/data`, deploy links `/mnt/data` → `/data` so checked-in PV hostPaths keep working.
 
 To tune Node-RED ingest queue dedupe (skip duplicate queue events for the same file path within a TTL window):
 

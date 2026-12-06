@@ -26,13 +26,13 @@
 # Minimum free GiB on the k3s/containerd disk before deploy aborts. Default 15.
 # MIN_FREE_GB=15
 
-# Node that has the NVIDIA GPU (RKE2 lab: only cxorke1). Deploy labels it
-# kuloko.io/gpu=true so Ollama/Docling/face/dcgm/device-plugin stay off other nodes.
-# NVIDIA_GPU_NODE=cxorke1
+# Node that has the NVIDIA GPU (single-node lab: cxorkes). Deploy labels it
+# kuloko.io/gpu=true so GPU workloads schedule on that node.
+# NVIDIA_GPU_NODE=cxorkes
 
-# Floating keepalived VIP for *.rag.local (configured by deploy.sh, idempotent).
-# Default 192.168.50.110. Set off to skip. Workstations hosts/DNS must use this IP.
-# INGRESS_VIP=192.168.50.110
+# Ingress HTTPS address for *.rag.local (single node: same as node IP; no keepalived).
+# Workstations /etc/hosts must resolve rag.local names to this IP.
+# INGRESS_VIP=192.168.50.111
 # INGRESS_VIP=off
 
 # Multi-node local images: peer sync is OFF by default (was OOMing/wedging rke2 on
