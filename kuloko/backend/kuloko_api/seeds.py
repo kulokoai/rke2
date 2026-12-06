@@ -178,25 +178,26 @@ CLASSIFICATION_COLLECTIONS: dict[str, tuple[str, list[str]]] = {
 # (tag, name, purpose, vram_mb, num_ctx, provenance, license,
 #  enabled, is_default). vram_mb may be None until measured on the box.
 MODEL_CATALOG: list[tuple[str, str, str, int | None, int, str, str, bool, bool]] = [
+    # single-node 12 GB appliance default: Google Gemma 4 12B QAT Q4_0 GGUF
+    # (~6.98 GB weights) via Ollama's Hugging Face pull. num_ctx 32768 is the
+    # configured window; vram_mb left unset until `ollama ps` is read on box.
+    # Do not seed the assistant/MTP speculative-decoding add-on.
+    ("hf.co/google/gemma-4-12B-it-qat-q4_0-gguf:Q4_0",
+     "Gemma 4 12B IT QAT Q4_0", "chat",
+     None, 32768, "Google", "Apache-2.0", True, True),
     ("qwen2.5:14b-instruct-q4_K_M", "Qwen 2.5 14B Instruct", "chat",
-     13300, 4096, "Alibaba Cloud (PRC)", "Apache-2.0", True, True),
-    # WP1a-4b pairing candidate: co-resides with the 14B at ctx 4096
-    # (13.0 + 7.8 + 0.33 embed = 21.5 GB of 24 GB, both 100% GPU, measured
-    # concurrent throughput 20.7 + 37.0 tok/s). Chosen for clean provenance
-    # (Mistral AI, France; Apache-2.0) — police-buyer suitable per D4.
+     13300, 4096, "Alibaba Cloud (PRC)", "Apache-2.0", False, False),
+    # WP1a-4b pairing candidate on 24 GB: co-resides with a 14B at ctx 4096.
+    # Enabled on larger cards; disabled by default on the 12 GB single box.
     ("mistral:7b-instruct-v0.3-q4_K_M", "Mistral 7B Instruct v0.3", "chat",
-     7800, 4096, "Mistral AI (France)", "Apache-2.0", True, False),
+     7800, 4096, "Mistral AI (France)", "Apache-2.0", False, False),
     ("deepseek-coder-v2:16b-lite-instruct-q4_K_M",
      "DeepSeek Coder V2 Lite 16B", "code",
      17000, 4096, "DeepSeek (PRC)", "DeepSeek Model License", False, False),
-    # Code chat replacement. num_ctx stays 4096: the weights advertise 32k,
-    # and the measured deepseek lesson is that the advertised window, not
-    # the weights, is what blows the 24 GB card. vram_mb is unset until
-    # `ollama ps` is read at this context. ctx_char_budget is the Qwen 2.5
-    # figure already measured for this tokenizer family (migration 0009).
+    # Code chat: disabled on 12 GB (weights alone exceed the card with Gemma).
     ("qwen2.5-coder:14b-instruct-q5_K_M",
      "Qwen 2.5 Coder 14B", "code",
-     None, 4096, "Alibaba Cloud (PRC)", "Apache-2.0", True, False),
+     None, 4096, "Alibaba Cloud (PRC)", "Apache-2.0", False, False),
     # Infrastructure model: required resident for ingest + retrieval, never
     # user-selectable (enabled=False keeps it out of the picker; it still
     # appears in the admin screen so the VRAM budget is honest).

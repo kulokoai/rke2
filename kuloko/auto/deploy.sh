@@ -45,6 +45,7 @@ source "$SCRIPT_DIR/lib/kuloko-control-plane.sh"
 #   4. deploy.sh defaults  the 24 GB reference box
 CUSTOM_CONF="${CUSTOM_CONF:-$SCRIPT_DIR/custom.conf}"
 rag_load_custom_conf "$CUSTOM_CONF"
+# RAG_PROFILE=gpu-12gb ./auto/deploy.sh  ->  loads auto/profiles/gpu-12gb.conf
 # RAG_PROFILE=gpu-16gb ./auto/deploy.sh  ->  loads auto/profiles/gpu-16gb.conf
 # Unset = current behaviour exactly (deploy.sh defaults = 24 GB reference).
 if [[ -n "${RAG_PROFILE:-}" ]]; then

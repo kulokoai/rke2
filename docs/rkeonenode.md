@@ -170,26 +170,25 @@ In the UI: BIOS **OVMF**, Machine **q35**, CPU **host**, SCSI VirtIO, NIC VirtIO
 Or stop the empty VM and write `/etc/pve/qemu-server/111.conf`:
 
 ```
-balloon: 12228
-bios: ovmf
 boot: order=scsi0;ide2;net0
-cores: 8
-cpu: host
-efidisk0: local-lvm:vm-111-disk-0,efitype=4m,ms-cert=2023k,pre-enrolled-keys=1,size=4M
-hostpci0: 0000:01:00,pcie=1
+cores: 12
+cpu: x86-64-v2-AES
 ide2: sda2tfs:iso/ubuntu-24.04.4-live-server-amd64.iso,media=cdrom,size=3325654K
-machine: q35
-memory: 24578
-meta: creation-qemu=11.1.3,ctime=1796489582,rtime=1796489582268,uid=kruiiilpvvjfoxaiexjp
+memory: 45
+meta: creation-qemu=11.1.3,ctime=1796559047,rtime=1796559047725,uid=aozeqnu65adcehhg2dp7
 name: cxorkes
-net0: virtio=BC:24:11:D3:A7:B3,bridge=vmbr0,firewall=0
+net0: virtio=BC:24:11:68:B5:F6,bridge=vmbr0,firewall=1
 numa: 0
 ostype: l26
-scsi0: sda2t:vm-111-disk-0,iothread=1,size=500G
+scsi0: local-lvm:vm-111-disk-0,iothread=1,size=500G
 scsihw: virtio-scsi-single
-smbios1: uuid=ae60069a-360b-45f5-a7f8-ddbcca3cfa0e
+smbios1: uuid=5dd86cfc-a6ab-4517-9866-a957ccc7f6ff
 sockets: 1
-vmgenid: 18b5d3da-44d3-4b7a-8f72-d5f170d8093b
+vmgenid: 4b1c2c7d-6c9b-4900-9a84-0b6eeb564f95
+bios: ovmf
+boot: order=scsi0;ide2;net0
+hostpci0: 0000:01:00,pcie=1
+machine: q35
 ```
 
 Must differ from a stock create dialog: `cpu: host` (not `x86-64-v2-AES`), `machine: q35`, `hostpci0: 0000:01:00,pcie=1`, `name: cxorkes`, `sockets: 1`, `numa: 0`.
@@ -204,6 +203,18 @@ qm start 111
 ---
 
 ## Ubuntu OS
+
+### Install ubuntu 24.04
+Run Ubuntu 24.04 graphic install with defaults except:
+- Ethernet manual 192.168.50.111 
+- disk device ubuntu-lv change to full capacity
+- name: Mike Rosen
+- server name: cxorkes
+- username: rag
+- password; domaind
+- 
+
+
 
 - **Proxmox:** attach Ubuntu Server 24.04.x ISO and boot (VM already **q35** / OVMF / **cpu host**). **Bare metal:** USB via Rufus; enable TPM 2.0 if you plan TPM auto-unlock later.
 - Connect Ethernet / ensure `vmbr0` has upstream network.
@@ -702,6 +713,11 @@ kubectl get nodes -o jsonpath='{.items[0].status.capacity}' ; echo
 Expect `Registered device plugin for 'nvidia.com/gpu'` and `"nvidia.com/gpu":"1"`.
 
 ### 6. Test pod
+```bash
+mkdir ~/test
+cd ~test
+vim nvidia-test-pod.yaml
+```
 
 `nvidia-test-pod.yaml`:
 
@@ -785,6 +801,38 @@ Expected: hostname **`cxorkes`**; swap disabled; **`192.168.50.111/24`** on the 
 When all checks pass, deploy Kuloko (next section).
 
 ---
+# Backup
+This image is backed up on cxoprox. To restore backup, from cxoprox 192.168.50.100:
+To restore to the same location on fast disk with the same VM id, the existing VM must be destroyed first.
+
+```bash
+qm stop 100
+qm destroy 100 --destroy-unreferenced-disks 1
+
+qmrestore /sdc2t/data/dump/vzdump-qemu-100-2026_12_06-06_53_38.vma.zst 100
+```
+
+
+
+- datacenter -> cxoprox -> sdc2tfs -> backups 
+- vzdump-qemu-100-2026_12_06-06_53_38.vma_zst, notes: cxorke2 100 with rke2
+
+## LLM (12 GB GPU)
+
+Chat model: **Google Gemma 4 12B IT QAT Q4_0** from Hugging Face
+[`google/gemma-4-12B-it-qat-q4_0-gguf`](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf)
+file `gemma-4-12b-it-qat-q4_0.gguf` (~6.98 GB). Context length **32768**.
+
+Do **not** download the similarly named assistant/MTP speculative-decoding
+add-on — that is not the main chat model. Prefer the HF `Q4_0` tag over the
+Ollama library `gemma4:12b-it-qat` tag (the library tag also ships a vision
+`mmproj`).
+
+`auto/custom.conf` on branch `single` already sets:
+
+- `OLLAMA_CHAT_MODEL_GENERAL=hf.co/google/gemma-4-12B-it-qat-q4_0-gguf:Q4_0`
+- `OLLAMA_NUM_CTX=32768` / `OLLAMA_NUM_PARALLEL=1`
+- Phi/code tags → same Gemma weights (avoids pulling extra 14B models)
 
 ## Deploy Kuloko
 
@@ -795,26 +843,22 @@ cd /path/to/rke2/kuloko
 git checkout single    # if not already on single
 ```
 
-Optional site overrides — copy and edit:
+Site overrides for this lab live in `auto/custom.conf` (GPU node, ingress VIP,
+Gemma Q4_0). Ingest sizing for the 12 GB card:
 
 ```
-cp auto/custom.conf.example auto/custom.conf
+RAG_PROFILE=gpu-12gb ./auto/deploy.sh
 ```
 
-Uncomment for this lab:
-
-```
-# NVIDIA_GPU_NODE=cxorkes
-# INGRESS_VIP=192.168.50.111
-```
-
-`INGRESS_VIP` is the HTTPS entrypoint for Traefik on a single node (same as the node IP; no keepalived). Deploy labels `cxorkes` with `kuloko.io/gpu=true` when `NVIDIA_GPU_NODE` is set.
+`INGRESS_VIP=192.168.50.111` is the HTTPS entrypoint for Traefik on a single
+node (same as the node IP; no keepalived). Deploy labels `cxorkes` with
+`kuloko.io/gpu=true` via `NVIDIA_GPU_NODE`.
 
 Deploy (idempotent):
 
 ```
 # data disk: runbook uses /data; deploy links /mnt/data -> /data if needed
-./auto/deploy.sh
+RAG_PROFILE=gpu-12gb ./auto/deploy.sh
 ```
 
 `auto/deploy.sh` imports images via RKE2 `ctr`, ensures Traefik (and drops conflicting `rke2-ingress-nginx` if present), and applies the RAG stack in namespace `rag`.
