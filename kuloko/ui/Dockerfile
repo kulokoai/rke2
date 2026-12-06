@@ -5,7 +5,26 @@ WORKDIR /app
 # pnpm 11 moves settings to pnpm-workspace.yaml/config.yaml (breaking).
 RUN corepack enable && corepack prepare pnpm@10.33.4 --activate
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile --ignore-scripts=false
+# Lab uplinks to registry.npmjs.org often ETIMEDOUT (same issue as
+# auto/lib/vscode-artifacts.sh). Longer fetches, fewer sockets, and a
+# retry loop so deploy.sh can finish on Ubuntu without a prebuilt tar.
+ENV npm_config_fetch_retries=8 \
+    npm_config_fetch_retry_mintimeout=20000 \
+    npm_config_fetch_retry_maxtimeout=180000 \
+    npm_config_fetch_timeout=600000 \
+    npm_config_maxsockets=3
+RUN set -eu; \
+    ok=0; \
+    for attempt in 1 2 3 4 5; do \
+      if pnpm install --frozen-lockfile --ignore-scripts=false; then \
+        ok=1; \
+        break; \
+      fi; \
+      echo "pnpm install failed (attempt ${attempt}/5) — usually registry.npmjs.org ETIMEDOUT; retrying..."; \
+      sleep $((attempt * 20)); \
+    done; \
+    [ "$ok" = 1 ]
+
 
 # ── Stage 2: build ──────────────────────────────────────────────────────────
 FROM node:22-alpine AS builder

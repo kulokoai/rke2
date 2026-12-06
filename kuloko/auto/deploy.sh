@@ -440,7 +440,12 @@ fi
 apply_node_red_flows_configmap "$FLOW_RENDERED"
 rm -f "$FLOW_RENDERED"
 
-# ── 2c. Build CXO UI Docker image (idempotent: rebuild always picks up UI changes) ──
+# ── 2c. Build CXO UI Docker image (ragtiny-ui:latest) ──
+# Builds on this Ubuntu host via docker (required for single-node deploy).
+# registry.npmjs.org ETIMEDOUT is common on the lab uplink — host networking,
+# pnpm retries in ui/Dockerfile, and up to 3 outer build attempts handle it.
+# Skip rebuild when the image is already in containerd unless forced
+# (CLUSTER_FORCE_IMAGE_IMPORT=1), same as other local images.
 echo "[2c/8] Building CXO UI image (ragtiny-ui:latest)..."
 UI_DIR="$REPO_ROOT/ui"
 if [[ ! -f "$UI_DIR/Dockerfile" ]]; then
@@ -481,31 +486,56 @@ else
   _UI_BUILD=1
 fi
 if [[ "$_UI_BUILD" == "1" ]]; then
-  _UI_GIT_SHA="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-  _UI_GIT_DIRTY=""
-  if ! git -C "$REPO_ROOT" diff --quiet 2>/dev/null; then
-    _UI_GIT_DIRTY="-dirty"
+  if [[ "${CLUSTER_FORCE_IMAGE_IMPORT:-0}" != "1" ]] && k3s_local_image_exists "ragtiny-ui:latest"; then
+    echo "  Image already in ${CLUSTER_KIND} containerd: ragtiny-ui:latest (skip build/import)"
+    echo "  Set CLUSTER_FORCE_IMAGE_IMPORT=1 to rebuild after UI source changes."
+  else
+    _UI_GIT_SHA="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    _UI_GIT_DIRTY=""
+    if ! git -C "$REPO_ROOT" diff --quiet 2>/dev/null; then
+      _UI_GIT_DIRTY="-dirty"
+    fi
+    RAG_UI_BUILD_ID="${_UI_GIT_SHA}${_UI_GIT_DIRTY}"
+    echo "  UI build id: ${RAG_UI_BUILD_ID} (commit + dirty flag)"
+    ensure_docker_base_images "$UI_DIR/Dockerfile"
+    # --network=host: docker bridge DNS/MTU often cannot reach registry.npmjs.org
+    # on this lab while the host can. Keeps the whole path on Ubuntu/deploy.sh.
+    _UI_OK=0
+    for _UI_ATTEMPT in 1 2 3; do
+      echo "  docker build ragtiny-ui:latest (attempt ${_UI_ATTEMPT}/3, --network=host)..."
+      if sudo docker build \
+          --network=host \
+          --build-arg "RAG_UI_BUILD_ID=${RAG_UI_BUILD_ID}" \
+          --build-arg "NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES=${NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES}" \
+          --build-arg "NEXT_PUBLIC_CHAT_HISTORY_USER_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_USER_CHARS}" \
+          --build-arg "NEXT_PUBLIC_CHAT_HISTORY_ASSISTANT_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_ASSISTANT_CHARS}" \
+          --build-arg "NEXT_PUBLIC_CHAT_HISTORY_TOTAL_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_TOTAL_CHARS}" \
+          -t ragtiny-ui:latest "$UI_DIR/"; then
+        _UI_OK=1
+        break
+      fi
+      echo "  WARNING: UI docker build failed (attempt ${_UI_ATTEMPT}/3) — usually registry.npmjs.org ETIMEDOUT."
+      echo "  Probe: curl -I --max-time 20 https://registry.npmjs.org/"
+      sleep $((_UI_ATTEMPT * 30))
+    done
+    if [[ "$_UI_OK" != "1" ]]; then
+      echo "ERROR: UI docker build failed after 3 attempts (pnpm → registry.npmjs.org)."
+      echo "  Confirm outbound HTTPS from this host, then: CLUSTER_FORCE_IMAGE_IMPORT=1 ./auto/deploy.sh"
+      echo "  Probe: curl -I --max-time 20 https://registry.npmjs.org/"
+      unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD _UI_OK _UI_ATTEMPT
+      exit 1
+    fi
+    unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_OK _UI_ATTEMPT
+    echo "  Importing image into ${CLUSTER_KIND} containerd..."
+    sudo docker save ragtiny-ui:latest | cluster_ctr_images_import - "ragtiny-ui:latest"
+    echo "  Image ready: ragtiny-ui:latest"
+    # Build cache grows by hundreds of MB per rebuild; unchecked it fills the
+    # root disk until kubelet image GC evicts ragtiny-ui:latest (which cannot
+    # be re-pulled — imagePullPolicy: Never) and rag-ui goes ErrImageNeverPull.
+    echo "  Pruning docker build cache + dangling images..."
+    sudo docker builder prune -f >/dev/null || true
+    sudo docker image prune -f >/dev/null || true
   fi
-  RAG_UI_BUILD_ID="${_UI_GIT_SHA}${_UI_GIT_DIRTY}"
-  echo "  UI build id: ${RAG_UI_BUILD_ID} (commit + dirty flag)"
-  ensure_docker_base_images "$UI_DIR/Dockerfile"
-  sudo docker build \
-    --build-arg "RAG_UI_BUILD_ID=${RAG_UI_BUILD_ID}" \
-    --build-arg "NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES=${NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES}" \
-    --build-arg "NEXT_PUBLIC_CHAT_HISTORY_USER_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_USER_CHARS}" \
-    --build-arg "NEXT_PUBLIC_CHAT_HISTORY_ASSISTANT_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_ASSISTANT_CHARS}" \
-    --build-arg "NEXT_PUBLIC_CHAT_HISTORY_TOTAL_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_TOTAL_CHARS}" \
-    -t ragtiny-ui:latest "$UI_DIR/"
-  unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD
-  echo "  Importing image into ${CLUSTER_KIND} containerd..."
-  sudo docker save ragtiny-ui:latest | cluster_ctr_images_import - "ragtiny-ui:latest"
-  echo "  Image ready: ragtiny-ui:latest"
-  # Build cache grows by hundreds of MB per rebuild; unchecked it fills the
-  # root disk until kubelet image GC evicts ragtiny-ui:latest (which cannot
-  # be re-pulled — imagePullPolicy: Never) and rag-ui goes ErrImageNeverPull.
-  echo "  Pruning docker build cache + dangling images..."
-  sudo docker builder prune -f >/dev/null || true
-  sudo docker image prune -f >/dev/null || true
 fi
 unset _UI_BUILD
 

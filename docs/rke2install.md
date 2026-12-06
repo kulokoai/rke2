@@ -530,6 +530,11 @@ cat ~/.ssh/id_ed25519.pub
 Add that public key to GitHub: https://github.com/settings/keys → "New SSH key" → paste the contents and save. Verify:
 ```
 ssh -T git@github.com
+mkdir ~/repos
+cd ~/repos
+git clone git@github.com:kulokoai/rke2.git
+cd rke2
+
 ```
 
 ### Configure /data disk

@@ -137,7 +137,8 @@ else
   _sha="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   _dirty=""
   git -C "$REPO_ROOT" diff --quiet 2>/dev/null || _dirty="-dirty"
-  docker build --build-arg "RAG_UI_BUILD_ID=${_sha}${_dirty}" -t ragtiny-ui:latest "$UI_DIR"
+  # --network=host: lab docker-bridge often ETIMEDOUT to registry.npmjs.org
+  docker build --network=host --build-arg "RAG_UI_BUILD_ID=${_sha}${_dirty}" -t ragtiny-ui:latest "$UI_DIR"
   docker save -o "$UI_TAR" ragtiny-ui:latest
   unset _sha _dirty
 fi
