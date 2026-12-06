@@ -7,39 +7,18 @@ RUN corepack enable && corepack prepare pnpm@10.33.4 --activate
 COPY package.json pnpm-lock.yaml ./
 # Optional store prefetched by deploy.sh (pnpm fetch on --network=host).
 # Empty dir is fine when absent from context.
+# Store is filled by deploy.sh into ${RAG_DATA_ROOT}/pnpm-ui-store and staged
+# here. Install is offline-only — deploy must not hang on a flaky npm uplink.
 COPY .pnpm-fetch-store/ /pnpm/store/
-# Prefetched store from deploy.sh is preferred (--offline). Online fallback
-# uses NPM_CONFIG_REGISTRY (yarnpkg/npmmirror often work when npmjs ETIMEDOUT).
-ARG NPM_CONFIG_REGISTRY=https://registry.yarnpkg.com
-ENV NODE_OPTIONS=--dns-result-order=ipv4first \
-    npm_config_registry=${NPM_CONFIG_REGISTRY} \
-    npm_config_fetch_retries=5 \
-    npm_config_fetch_retry_mintimeout=15000 \
-    npm_config_fetch_retry_maxtimeout=120000 \
-    npm_config_fetch_timeout=300000 \
-    npm_config_maxsockets=1
+ENV NODE_OPTIONS=--dns-result-order=ipv4first
 RUN set -eu; \
+    if [ "$(find /pnpm/store -type f ! -name .gitkeep ! -name .lockfile-sha 2>/dev/null | head -1 | wc -l)" -eq 0 ]; then \
+      echo "ERROR: empty pnpm store in build context. deploy.sh must prefetch to the data-disk store first."; \
+      exit 1; \
+    fi; \
     pnpm config set store-dir /pnpm/store; \
-    ok=0; \
-    if [ "$(find /pnpm/store -type f ! -name .gitkeep 2>/dev/null | head -1 | wc -l)" -gt 0 ]; then \
-      echo "Using prefetched pnpm store (offline install)..."; \
-      if pnpm install --frozen-lockfile --offline --ignore-scripts=false; then \
-        ok=1; \
-      else \
-        echo "Offline install incomplete — falling back to online install via ${npm_config_registry}..."; \
-      fi; \
-    fi; \
-    if [ "$ok" != 1 ]; then \
-      for attempt in 1 2 3 4 5; do \
-        if pnpm install --frozen-lockfile --ignore-scripts=false; then \
-          ok=1; \
-          break; \
-        fi; \
-        echo "pnpm install failed (attempt ${attempt}/5); retrying..."; \
-        sleep $((attempt * 20)); \
-      done; \
-    fi; \
-    [ "$ok" = 1 ]
+    echo "pnpm install --offline (frozen lockfile)..."; \
+    pnpm install --frozen-lockfile --offline --ignore-scripts=false
 
 
 # ── Stage 2: build ──────────────────────────────────────────────────────────

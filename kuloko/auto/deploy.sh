@@ -32,6 +32,8 @@ source "$SCRIPT_DIR/lib/ollama-models.sh"
 source "$SCRIPT_DIR/lib/node-red-flows-cm.sh"
 # shellcheck source=lib/k3s-local-image.sh
 source "$SCRIPT_DIR/lib/k3s-local-image.sh"
+# shellcheck source=lib/rag-ui-image.sh
+source "$SCRIPT_DIR/lib/rag-ui-image.sh"
 # shellcheck source=lib/kuloko-control-plane.sh
 source "$SCRIPT_DIR/lib/kuloko-control-plane.sh"
 # Optional per-server overrides. NOTE: auto/custom.conf is TRACKED in git, not
@@ -440,30 +442,14 @@ fi
 apply_node_red_flows_configmap "$FLOW_RENDERED"
 rm -f "$FLOW_RENDERED"
 
-# ── 2c. Build CXO UI Docker image (ragtiny-ui:latest) ──
-# Builds on this Ubuntu host via docker (required for single-node deploy).
-# registry.npmjs.org ETIMEDOUT is common on the lab uplink — host networking,
-# pnpm retries in ui/Dockerfile, and up to 3 outer build attempts handle it.
-# Skip rebuild when the image is already in containerd unless forced
-# (CLUSTER_FORCE_IMAGE_IMPORT=1), same as other local images.
-echo "[2c/8] Building CXO UI image (ragtiny-ui:latest)..."
-UI_DIR="$REPO_ROOT/ui"
-if [[ ! -f "$UI_DIR/Dockerfile" ]]; then
-  echo "ERROR: ui/Dockerfile not found at $UI_DIR/Dockerfile"
-  exit 1
-fi
-_UI_BUILD=0
-if command -v docker &>/dev/null; then
-  _UI_BUILD=1
-elif [[ -n "${RAG_UI_PREBUILT_TAR:-}" && -f "${RAG_UI_PREBUILT_TAR}" ]]; then
-  echo "  WARNING: docker is not installed. Importing ${RAG_UI_PREBUILT_TAR}."
-  echo "  That tar is not built from this checkout."
-  cluster_ctr_images_import "${RAG_UI_PREBUILT_TAR}" "ragtiny-ui:latest"
-  echo "  Image ready: ragtiny-ui:latest"
-elif [[ "${OFFLINE_DEPLOY:-}" == "1" ]]; then
-  echo "ERROR: docker is required to build ragtiny-ui from this checkout, and no UI tar is available."
-  exit 1
-else
+# ── 2c. CXO UI image (ragtiny-ui:latest) — offline-first, idempotent ──
+# Packages persist on the data disk (${RAG_DATA_ROOT}/pnpm-ui-store). After the
+# store is filled once, rebuilds use pnpm --offline and do not need npm.
+# Rebuilds when UI sources change or CLUSTER_FORCE_IMAGE_IMPORT=1.
+echo "[2c/8] Ensuring CXO UI image (ragtiny-ui:latest)..."
+if ! command -v docker &>/dev/null \
+    && [[ -z "${RAG_UI_PREBUILT_TAR:-}" || ! -f "${RAG_UI_PREBUILT_TAR}" ]] \
+    && [[ "${OFFLINE_DEPLOY:-}" != "1" ]]; then
   echo "  Docker not found — installing..."
   if ! curl -fsSL https://get.docker.com | sudo sh; then
     echo "  get.docker.com failed — repairing dpkg and installing docker-ce via apt..."
@@ -473,128 +459,14 @@ else
     if ! sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
         docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin; then
       echo "ERROR: Docker install failed. Fix apt/dpkg, then re-run ./auto/deploy.sh"
-      echo "  sudo dpkg --configure -a && sudo apt-get -f install -y"
-      echo "  curl -fsSL https://get.docker.com | sudo sh"
       exit 1
     fi
   fi
   sudo systemctl enable --now docker
-  if ! command -v docker &>/dev/null; then
-    echo "ERROR: docker still not on PATH after install."
-    exit 1
-  fi
-  _UI_BUILD=1
 fi
-if [[ "$_UI_BUILD" == "1" ]]; then
-  if [[ "${CLUSTER_FORCE_IMAGE_IMPORT:-0}" != "1" ]] && k3s_local_image_exists "ragtiny-ui:latest"; then
-    echo "  Image already in ${CLUSTER_KIND} containerd: ragtiny-ui:latest (skip build/import)"
-    echo "  Set CLUSTER_FORCE_IMAGE_IMPORT=1 to rebuild after UI source changes."
-  else
-    _UI_GIT_SHA="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-    _UI_GIT_DIRTY=""
-    if ! git -C "$REPO_ROOT" diff --quiet 2>/dev/null; then
-      _UI_GIT_DIRTY="-dirty"
-    fi
-    RAG_UI_BUILD_ID="${_UI_GIT_SHA}${_UI_GIT_DIRTY}"
-    echo "  UI build id: ${RAG_UI_BUILD_ID} (commit + dirty flag)"
-    ensure_docker_base_images "$UI_DIR/Dockerfile"
-    # Prefetch lockfile packages into ui/.pnpm-fetch-store with host networking
-    # + IPv4-first. registry.npmjs.org often ETIMEDOUT on this lab uplink — try
-    # alternate registries (override with NPM_CONFIG_REGISTRY=...). Dockerfile
-    # then prefers an offline install from the store.
-    mkdir -p "$UI_DIR/.pnpm-fetch-store"
-    _UI_REGISTRIES=()
-    [[ -n "${NPM_CONFIG_REGISTRY:-}" ]] && _UI_REGISTRIES+=("${NPM_CONFIG_REGISTRY}")
-    _UI_REGISTRIES+=(
-      "https://registry.yarnpkg.com"
-      "https://registry.npmmirror.com"
-      "https://registry.npmjs.org"
-    )
-    _UI_REGISTRY=""
-    echo "  Probing npm registries (IPv4 tarball fetch)..."
-    for _UI_CAND in "${_UI_REGISTRIES[@]}"; do
-      _UI_PROBE_URL="${_UI_CAND%/}/clsx/-/clsx-2.1.1.tgz"
-      if curl -4 -fsS --max-time 30 -o /dev/null "$_UI_PROBE_URL"; then
-        _UI_REGISTRY="$_UI_CAND"
-        echo "  Using registry: ${_UI_REGISTRY}"
-        break
-      fi
-      echo "  Unreachable: ${_UI_CAND}"
-    done
-    if [[ -z "$_UI_REGISTRY" ]]; then
-      echo "ERROR: no npm registry reachable (tried yarnpkg, npmmirror, npmjs)."
-      echo "  Fix outbound HTTPS, or set NPM_CONFIG_REGISTRY=https://your-mirror/ and re-run."
-      echo "  Probe: curl -4 -I --max-time 20 https://registry.yarnpkg.com/"
-      unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD _UI_REGISTRIES _UI_CAND _UI_PROBE_URL _UI_REGISTRY
-      exit 1
-    fi
-    echo "  Prefetching UI npm packages via ${_UI_REGISTRY}..."
-    _UI_FETCH_OK=0
-    for _UI_FETCH_ATTEMPT in 1 2 3 4 5 6; do
-      if sudo docker run --rm --network=host \
-          -e NODE_OPTIONS=--dns-result-order=ipv4first \
-          -e npm_config_registry="${_UI_REGISTRY}" \
-          -e npm_config_fetch_retries=5 \
-          -e npm_config_fetch_retry_mintimeout=15000 \
-          -e npm_config_fetch_retry_maxtimeout=120000 \
-          -e npm_config_fetch_timeout=300000 \
-          -e npm_config_maxsockets=1 \
-          -v "$UI_DIR:/app" \
-          -v "$UI_DIR/.pnpm-fetch-store:/pnpm/store" \
-          -w /app \
-          node:22-alpine \
-          sh -c 'corepack enable && corepack prepare pnpm@10.33.4 --activate && pnpm config set store-dir /pnpm/store && pnpm fetch'; then
-        _UI_FETCH_OK=1
-        echo "  pnpm fetch OK (attempt ${_UI_FETCH_ATTEMPT}/6)."
-        break
-      fi
-      echo "  WARNING: pnpm fetch failed (attempt ${_UI_FETCH_ATTEMPT}/6); retrying..."
-      sleep $((_UI_FETCH_ATTEMPT * 15))
-    done
-    if [[ "$_UI_FETCH_OK" != "1" ]]; then
-      echo "ERROR: pnpm fetch failed against ${_UI_REGISTRY}."
-      echo "  Set NPM_CONFIG_REGISTRY to a reachable mirror, then: CLUSTER_FORCE_IMAGE_IMPORT=1 ./auto/deploy.sh"
-      unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD _UI_REGISTRIES _UI_CAND _UI_PROBE_URL _UI_REGISTRY _UI_FETCH_OK _UI_FETCH_ATTEMPT
-      exit 1
-    fi
-    # --network=host + prefetched store → offline install inside the image.
-    _UI_OK=0
-    for _UI_ATTEMPT in 1 2 3; do
-      echo "  docker build ragtiny-ui:latest (attempt ${_UI_ATTEMPT}/3, --network=host)..."
-      if sudo docker build \
-          --network=host \
-          --build-arg "RAG_UI_BUILD_ID=${RAG_UI_BUILD_ID}" \
-          --build-arg "NPM_CONFIG_REGISTRY=${_UI_REGISTRY}" \
-          --build-arg "NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES=${NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES}" \
-          --build-arg "NEXT_PUBLIC_CHAT_HISTORY_USER_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_USER_CHARS}" \
-          --build-arg "NEXT_PUBLIC_CHAT_HISTORY_ASSISTANT_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_ASSISTANT_CHARS}" \
-          --build-arg "NEXT_PUBLIC_CHAT_HISTORY_TOTAL_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_TOTAL_CHARS}" \
-          -t ragtiny-ui:latest "$UI_DIR/"; then
-        _UI_OK=1
-        break
-      fi
-      echo "  WARNING: UI docker build failed (attempt ${_UI_ATTEMPT}/3)."
-      sleep $((_UI_ATTEMPT * 20))
-    done
-    if [[ "$_UI_OK" != "1" ]]; then
-      echo "ERROR: UI docker build failed after 3 attempts."
-      echo "  Prefetch registry was ${_UI_REGISTRY}. Re-run: CLUSTER_FORCE_IMAGE_IMPORT=1 ./auto/deploy.sh"
-      unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD _UI_OK _UI_ATTEMPT _UI_FETCH_OK _UI_FETCH_ATTEMPT _UI_REGISTRIES _UI_CAND _UI_PROBE_URL _UI_REGISTRY
-      exit 1
-    fi
-    unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_OK _UI_ATTEMPT _UI_FETCH_OK _UI_FETCH_ATTEMPT _UI_REGISTRIES _UI_CAND _UI_PROBE_URL _UI_REGISTRY
-    echo "  Importing image into ${CLUSTER_KIND} containerd..."
-    sudo docker save ragtiny-ui:latest | cluster_ctr_images_import - "ragtiny-ui:latest"
-    echo "  Image ready: ragtiny-ui:latest"
-    # Build cache grows by hundreds of MB per rebuild; unchecked it fills the
-    # root disk until kubelet image GC evicts ragtiny-ui:latest (which cannot
-    # be re-pulled — imagePullPolicy: Never) and rag-ui goes ErrImageNeverPull.
-    echo "  Pruning docker build cache + dangling images..."
-    sudo docker builder prune -f >/dev/null || true
-    sudo docker image prune -f >/dev/null || true
-  fi
+if ! ensure_rag_ui_image; then
+  exit 1
 fi
-unset _UI_BUILD
 
 # ── 2c-b. Sparse BM25 embed sidecar (CPU; hybrid search with Qdrant) ──
 echo "[2c-b/8] Building sparse-embed image (sparse-embed:latest)..."
