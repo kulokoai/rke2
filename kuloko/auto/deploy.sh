@@ -32,6 +32,9 @@ source "$SCRIPT_DIR/lib/ollama-models.sh"
 source "$SCRIPT_DIR/lib/node-red-flows-cm.sh"
 # shellcheck source=lib/k3s-local-image.sh
 source "$SCRIPT_DIR/lib/k3s-local-image.sh"
+# shellcheck source=lib/vscode-artifacts.sh
+# (ensure_host_nodejs — used by rag-ui-image host pnpm prefetch)
+source "$SCRIPT_DIR/lib/vscode-artifacts.sh"
 # shellcheck source=lib/rag-ui-image.sh
 source "$SCRIPT_DIR/lib/rag-ui-image.sh"
 # shellcheck source=lib/kuloko-control-plane.sh
@@ -60,8 +63,6 @@ if [[ -n "${RAG_PROFILE:-}" ]]; then
   rag_load_custom_conf "$RAG_PROFILE_CONF"
 fi
 OFFLINE_LIB="${REPO_ROOT}/offline/lib.sh"
-# shellcheck source=lib/vscode-artifacts.sh
-source "$SCRIPT_DIR/lib/vscode-artifacts.sh"
 # shellcheck source=lib/prep-runtime-check.sh
 source "$SCRIPT_DIR/lib/prep-runtime-check.sh"
 if [[ -f "$OFFLINE_LIB" ]]; then

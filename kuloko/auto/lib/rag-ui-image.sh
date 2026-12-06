@@ -68,26 +68,41 @@ rag_ui_pick_registry() {
 rag_ui_prefetch_store() {
   local ui_dir="$1" store_dir="$2" registry="$3"
   local attempt
-  echo "  Prefetching UI packages into ${store_dir} via ${registry}..."
+  # Host curl can fetch yarnpkg tarballs; Alpine/musl inside docker often
+  # ETIMEDOUT on the same URLs (IPv6 happy-eyeballs). Prefetch on the Ubuntu
+  # host (glibc) — same network stack as the working curl -4 test.
+  echo "  Prefetching UI packages into ${store_dir} via ${registry} (host pnpm)..."
   sudo mkdir -p "$store_dir"
-  for attempt in 1 2 3 4 5 6; do
-    if sudo docker run --rm --network=host \
-        -e NODE_OPTIONS=--dns-result-order=ipv4first \
-        -e npm_config_registry="${registry}" \
-        -e npm_config_fetch_retries=5 \
-        -e npm_config_fetch_retry_mintimeout=15000 \
-        -e npm_config_fetch_retry_maxtimeout=120000 \
-        -e npm_config_fetch_timeout=300000 \
-        -e npm_config_maxsockets=1 \
-        -v "${ui_dir}:/app" \
-        -v "${store_dir}:/pnpm/store" \
-        -w /app \
-        node:22-alpine \
-        sh -c 'corepack enable && corepack prepare pnpm@10.33.4 --activate && pnpm config set store-dir /pnpm/store && pnpm fetch'; then
+  sudo chmod 777 "$store_dir" 2>/dev/null || true
+
+  if ! ensure_host_nodejs; then
+    echo "  ERROR: host Node.js required to prefetch UI packages (Alpine docker fetch is unreliable here)."
+    return 1
+  fi
+  # Match ui/Dockerfile pnpm pin.
+  if ! corepack enable >/dev/null 2>&1 || ! corepack prepare pnpm@10.33.4 --activate; then
+    echo "  ERROR: corepack could not activate pnpm@10.33.4 on the host."
+    return 1
+  fi
+
+  export NODE_OPTIONS="${NODE_OPTIONS:-} --dns-result-order=ipv4first"
+  export npm_config_registry="$registry"
+  export npm_config_fetch_retries=5
+  export npm_config_fetch_retry_mintimeout=15000
+  export npm_config_fetch_retry_maxtimeout=120000
+  export npm_config_fetch_timeout=300000
+  export npm_config_maxsockets=1
+
+  for attempt in 1 2 3 4 5; do
+    if (
+      cd "$ui_dir" || exit 1
+      pnpm config set store-dir "$store_dir"
+      pnpm fetch
+    ); then
       return 0
     fi
-    echo "  WARNING: pnpm fetch failed (attempt ${attempt}/6); retrying..."
-    sleep $((attempt * 15))
+    echo "  WARNING: host pnpm fetch failed (attempt ${attempt}/5); retrying..."
+    sleep $((attempt * 10))
   done
   return 1
 }
