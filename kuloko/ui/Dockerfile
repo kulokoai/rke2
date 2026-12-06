@@ -5,21 +5,7 @@ WORKDIR /app
 # pnpm 11 moves settings to pnpm-workspace.yaml/config.yaml (breaking).
 RUN corepack enable && corepack prepare pnpm@10.33.4 --activate
 COPY package.json pnpm-lock.yaml ./
-# Optional store prefetched by deploy.sh (pnpm fetch on --network=host).
-# Empty dir is fine when absent from context.
-# Store is filled by deploy.sh into ${RAG_DATA_ROOT}/pnpm-ui-store and staged
-# here. Install is offline-only — deploy must not hang on a flaky npm uplink.
-COPY .pnpm-fetch-store/ /pnpm/store/
-ENV NODE_OPTIONS=--dns-result-order=ipv4first
-RUN set -eu; \
-    if [ "$(find /pnpm/store -type f ! -name .gitkeep ! -name .lockfile-sha 2>/dev/null | head -1 | wc -l)" -eq 0 ]; then \
-      echo "ERROR: empty pnpm store in build context. deploy.sh must prefetch to the data-disk store first."; \
-      exit 1; \
-    fi; \
-    pnpm config set store-dir /pnpm/store; \
-    echo "pnpm install --offline (frozen lockfile)..."; \
-    pnpm install --frozen-lockfile --offline --ignore-scripts=false
-
+RUN pnpm install --frozen-lockfile --ignore-scripts=false
 
 # ── Stage 2: build ──────────────────────────────────────────────────────────
 FROM node:22-alpine AS builder

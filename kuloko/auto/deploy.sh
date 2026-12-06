@@ -32,11 +32,6 @@ source "$SCRIPT_DIR/lib/ollama-models.sh"
 source "$SCRIPT_DIR/lib/node-red-flows-cm.sh"
 # shellcheck source=lib/k3s-local-image.sh
 source "$SCRIPT_DIR/lib/k3s-local-image.sh"
-# shellcheck source=lib/vscode-artifacts.sh
-# (ensure_host_nodejs — used by rag-ui-image host pnpm prefetch)
-source "$SCRIPT_DIR/lib/vscode-artifacts.sh"
-# shellcheck source=lib/rag-ui-image.sh
-source "$SCRIPT_DIR/lib/rag-ui-image.sh"
 # shellcheck source=lib/kuloko-control-plane.sh
 source "$SCRIPT_DIR/lib/kuloko-control-plane.sh"
 # Optional per-server overrides. NOTE: auto/custom.conf is TRACKED in git, not
@@ -443,14 +438,25 @@ fi
 apply_node_red_flows_configmap "$FLOW_RENDERED"
 rm -f "$FLOW_RENDERED"
 
-# ── 2c. CXO UI image (ragtiny-ui:latest) — offline-first, idempotent ──
-# Packages persist on the data disk (${RAG_DATA_ROOT}/pnpm-ui-store). After the
-# store is filled once, rebuilds use pnpm --offline and do not need npm.
-# Rebuilds when UI sources change or CLUSTER_FORCE_IMAGE_IMPORT=1.
-echo "[2c/8] Ensuring CXO UI image (ragtiny-ui:latest)..."
-if ! command -v docker &>/dev/null \
-    && [[ -z "${RAG_UI_PREBUILT_TAR:-}" || ! -f "${RAG_UI_PREBUILT_TAR}" ]] \
-    && [[ "${OFFLINE_DEPLOY:-}" != "1" ]]; then
+# ── 2c. Build CXO UI Docker image (idempotent: rebuild always picks up UI changes) ──
+echo "[2c/8] Building CXO UI image (ragtiny-ui:latest)..."
+UI_DIR="$REPO_ROOT/ui"
+if [[ ! -f "$UI_DIR/Dockerfile" ]]; then
+  echo "ERROR: ui/Dockerfile not found at $UI_DIR/Dockerfile"
+  exit 1
+fi
+_UI_BUILD=0
+if command -v docker &>/dev/null; then
+  _UI_BUILD=1
+elif [[ -n "${RAG_UI_PREBUILT_TAR:-}" && -f "${RAG_UI_PREBUILT_TAR}" ]]; then
+  echo "  WARNING: docker is not installed. Importing ${RAG_UI_PREBUILT_TAR}."
+  echo "  That tar is not built from this checkout."
+  cluster_ctr_images_import "${RAG_UI_PREBUILT_TAR}" "ragtiny-ui:latest"
+  echo "  Image ready: ragtiny-ui:latest"
+elif [[ "${OFFLINE_DEPLOY:-}" == "1" ]]; then
+  echo "ERROR: docker is required to build ragtiny-ui from this checkout, and no UI tar is available."
+  exit 1
+else
   echo "  Docker not found — installing..."
   if ! curl -fsSL https://get.docker.com | sudo sh; then
     echo "  get.docker.com failed — repairing dpkg and installing docker-ce via apt..."
@@ -460,14 +466,46 @@ if ! command -v docker &>/dev/null \
     if ! sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
         docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin; then
       echo "ERROR: Docker install failed. Fix apt/dpkg, then re-run ./auto/deploy.sh"
+      echo "  sudo dpkg --configure -a && sudo apt-get -f install -y"
+      echo "  curl -fsSL https://get.docker.com | sudo sh"
       exit 1
     fi
   fi
   sudo systemctl enable --now docker
+  if ! command -v docker &>/dev/null; then
+    echo "ERROR: docker still not on PATH after install."
+    exit 1
+  fi
+  _UI_BUILD=1
 fi
-if ! ensure_rag_ui_image; then
-  exit 1
+if [[ "$_UI_BUILD" == "1" ]]; then
+  _UI_GIT_SHA="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  _UI_GIT_DIRTY=""
+  if ! git -C "$REPO_ROOT" diff --quiet 2>/dev/null; then
+    _UI_GIT_DIRTY="-dirty"
+  fi
+  RAG_UI_BUILD_ID="${_UI_GIT_SHA}${_UI_GIT_DIRTY}"
+  echo "  UI build id: ${RAG_UI_BUILD_ID} (commit + dirty flag)"
+  ensure_docker_base_images "$UI_DIR/Dockerfile"
+  sudo docker build \
+    --build-arg "RAG_UI_BUILD_ID=${RAG_UI_BUILD_ID}" \
+    --build-arg "NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES=${NEXT_PUBLIC_CHAT_HISTORY_MAX_MESSAGES}" \
+    --build-arg "NEXT_PUBLIC_CHAT_HISTORY_USER_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_USER_CHARS}" \
+    --build-arg "NEXT_PUBLIC_CHAT_HISTORY_ASSISTANT_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_ASSISTANT_CHARS}" \
+    --build-arg "NEXT_PUBLIC_CHAT_HISTORY_TOTAL_CHARS=${NEXT_PUBLIC_CHAT_HISTORY_TOTAL_CHARS}" \
+    -t ragtiny-ui:latest "$UI_DIR/"
+  unset _UI_GIT_SHA _UI_GIT_DIRTY RAG_UI_BUILD_ID _UI_BUILD
+  echo "  Importing image into ${CLUSTER_KIND} containerd..."
+  sudo docker save ragtiny-ui:latest | cluster_ctr_images_import - "ragtiny-ui:latest"
+  echo "  Image ready: ragtiny-ui:latest"
+  # Build cache grows by hundreds of MB per rebuild; unchecked it fills the
+  # root disk until kubelet image GC evicts ragtiny-ui:latest (which cannot
+  # be re-pulled — imagePullPolicy: Never) and rag-ui goes ErrImageNeverPull.
+  echo "  Pruning docker build cache + dangling images..."
+  sudo docker builder prune -f >/dev/null || true
+  sudo docker image prune -f >/dev/null || true
 fi
+unset _UI_BUILD
 
 # ── 2c-b. Sparse BM25 embed sidecar (CPU; hybrid search with Qdrant) ──
 echo "[2c-b/8] Building sparse-embed image (sparse-embed:latest)..."
